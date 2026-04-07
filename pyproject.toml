@@ -13,11 +13,12 @@ dependencies = [
   "uvicorn==0.35.0",
   "pydantic==2.11.7",
   "httpx==0.28.1",
-  "openai==1.98.0"
+  "openai>=2.7.2"
+  ,"openenv-core>=0.2.0"
 ]
 
 [project.scripts]
-server = "server.main:main"
+server = "server.app:main"
 
 [tool.setuptools]
 py-modules = ["client", "models", "tasks", "graders", "task_graders", "inference"]

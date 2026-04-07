@@ -17,18 +17,19 @@ API_KEY = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
 BENCHMARK = os.getenv("BENCHMARK", "adversarial_integrity_ops_env")
-MAX_STEPS_CAP = int(os.getenv("MAX_STEPS", "20"))
+MAX_STEPS_CAP = int(os.getenv("MAX_STEPS", "24"))
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.0"))
-MAX_TOKENS = int(os.getenv("MAX_TOKENS", "220"))
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "260"))
 
 TASKS = ["easy_single_cluster", "medium_scam_funnel", "hard_adaptive_campaign"]
 
 SYSTEM_PROMPT = """
 You are an integrity operations agent.
-Return ONLY JSON with keys: action_type, node_id, cluster_id, signal_type, label, depth.
-Allowed action_type: inspect_node, expand_neighbors, request_signal, label_cluster, enforce_node, enforce_cluster, submit_report.
+Return ONLY JSON with keys: action_type, node_id, cluster_id, signal_type, label, depth, confidence.
+Allowed action_type: inspect_node, expand_neighbors, request_signal, label_cluster, set_cluster_confidence, request_intel_share, enforce_node, enforce_cluster, submit_report.
 Use discovered information from observation. Avoid false positives on benign cluster C2.
-When enough evidence exists, enforce malicious clusters and submit_report.
+Set confidence >= 0.75 before enforcing malicious clusters.
+Share intel for required clusters before submit_report.
 """.strip()
 
 
@@ -49,19 +50,24 @@ def log_end(success: bool, steps: int, score: float, rewards: List[float]) -> No
 
 
 def _safe_parse_action(raw: str) -> Dict[str, Any]:
-    fallback = {
+    fallback: Dict[str, Any] = {
         "action_type": "submit_report",
         "node_id": None,
         "cluster_id": None,
         "signal_type": None,
         "label": None,
         "depth": 1,
+        "confidence": None,
     }
     try:
         obj = json.loads(raw)
-        fallback.update({k: obj.get(k) for k in fallback.keys()})
+        for k in fallback.keys():
+            if k in obj:
+                fallback[k] = obj[k]
         if not isinstance(fallback["depth"], int):
             fallback["depth"] = 1
+        if fallback["confidence"] is not None:
+            fallback["confidence"] = float(max(0.0, min(1.0, float(fallback["confidence"]))))
         return fallback
     except Exception:
         return fallback
@@ -71,15 +77,17 @@ def build_prompt(observation: Dict[str, Any], history: List[str]) -> str:
     return (
         f"Task={observation['task_name']} difficulty={observation['difficulty']}\\n"
         f"Scenario={observation['scenario']}\\n"
-        f"Step={observation['step_count']}/{observation['max_steps']} budget={observation['budget_remaining']}\\n"
+        f"Step={observation['step_count']}/{observation['max_steps']} budget={observation['budget_remaining']} wave={observation['current_wave']}/{observation['max_waves']}\\n"
         f"Discovered nodes={observation['discovered_nodes']}\\n"
         f"Discovered edges={observation['discovered_edges']}\\n"
         f"Signals={observation['discovered_signals']}\\n"
         f"Suspected clusters={observation['suspected_clusters']}\\n"
+        f"Cluster confidence={observation['cluster_confidence']}\\n"
+        f"Intel shared={observation['intel_shared_clusters']}\\n"
         f"Enforced nodes={observation['enforced_nodes']}\\n"
         f"Pending objectives={observation['pending_objectives']}\\n"
         f"Last action error={observation.get('last_action_error')}\\n"
-        f"History={history[-4:] if history else []}"
+        f"History={history[-5:] if history else []}"
     )
 
 
@@ -136,7 +144,7 @@ async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> f
         info = result.info if isinstance(result.info, dict) else {}
         score = float(info.get("submission_score", 0.0))
         score = max(0.0, min(1.0, score))
-        success = score >= 0.65
+        success = score >= 0.70
         return score
     finally:
         log_end(success, steps, score, rewards)
@@ -148,7 +156,11 @@ async def main() -> None:
 
     client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
 
-    env = await AdversarialIntegrityEnv.from_docker_image(LOCAL_IMAGE_NAME) if LOCAL_IMAGE_NAME else AdversarialIntegrityEnv(base_url=ENV_BASE_URL)
+    env = (
+        await AdversarialIntegrityEnv.from_docker_image(LOCAL_IMAGE_NAME)
+        if LOCAL_IMAGE_NAME
+        else AdversarialIntegrityEnv(base_url=ENV_BASE_URL)
+    )
 
     try:
         for task in TASKS:

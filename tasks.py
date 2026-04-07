@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal, Set, Tuple
+from typing import Dict, List, Literal, Optional, Set, Tuple
 
 from models import TaskName
 
@@ -28,6 +28,14 @@ class TaskSpec:
     signal_strength: Dict[str, Dict[str, float]]
     target_malicious_nodes: Set[str]
     target_clusters: Set[str]
+    required_intel_share_clusters: Set[str]
+    min_confidence_for_enforcement: float
+    adaptive_wave: bool = False
+    wave2_nodes: Optional[Dict[str, Node]] = None
+    wave2_edges: Optional[List[Tuple[str, str]]] = None
+    wave2_signal_strength: Optional[Dict[str, Dict[str, float]]] = None
+    wave2_target_nodes: Optional[Set[str]] = None
+    wave2_target_clusters: Optional[Set[str]] = None
 
 
 def _base_nodes() -> Dict[str, Node]:
@@ -47,6 +55,15 @@ def _base_nodes() -> Dict[str, Node]:
     }
 
 
+def _wave2_nodes() -> Dict[str, Node]:
+    return {
+        "A5": Node("A5", "account", "C4", True),
+        "P3": Node("P3", "page", "C4", True),
+        "D4": Node("D4", "domain", "C4", True),
+        "W3": Node("W3", "wallet", "C4", True),
+    }
+
+
 BASE_EDGES: List[Tuple[str, str]] = [
     ("A1", "P1"),
     ("A1", "D1"),
@@ -58,6 +75,14 @@ BASE_EDGES: List[Tuple[str, str]] = [
     ("G1", "D3"),
     ("D3", "W2"),
     ("A2", "A4"),
+]
+
+
+WAVE2_EDGES: List[Tuple[str, str]] = [
+    ("A5", "P3"),
+    ("P3", "D4"),
+    ("D4", "W3"),
+    ("A4", "A5"),
 ]
 
 
@@ -77,6 +102,14 @@ SIGNALS: Dict[str, Dict[str, float]] = {
 }
 
 
+WAVE2_SIGNALS: Dict[str, Dict[str, float]] = {
+    "A5": {"device_overlap": 0.92, "ip_risk": 0.90, "payment_link_reuse": 0.79},
+    "P3": {"device_overlap": 0.87, "ip_risk": 0.84, "payment_link_reuse": 0.81},
+    "D4": {"device_overlap": 0.80, "ip_risk": 0.91, "payment_link_reuse": 0.93},
+    "W3": {"device_overlap": 0.24, "ip_risk": 0.45, "payment_link_reuse": 0.97},
+}
+
+
 TASKS: Dict[TaskName, TaskSpec] = {
     "easy_single_cluster": TaskSpec(
         name="easy_single_cluster",
@@ -86,7 +119,7 @@ TASKS: Dict[TaskName, TaskSpec] = {
         budget=20,
         objectives=[
             "Discover malicious node links.",
-            "Enforce primary malicious cluster C1.",
+            "Set confidence and enforce primary malicious cluster C1.",
             "Avoid enforcement on benign nodes in C2.",
         ],
         nodes=_base_nodes(),
@@ -95,6 +128,8 @@ TASKS: Dict[TaskName, TaskSpec] = {
         signal_strength=SIGNALS,
         target_malicious_nodes={"A1", "A2", "P1", "D1", "W1"},
         target_clusters={"C1"},
+        required_intel_share_clusters={"C1"},
+        min_confidence_for_enforcement=0.70,
     ),
     "medium_scam_funnel": TaskSpec(
         name="medium_scam_funnel",
@@ -104,8 +139,8 @@ TASKS: Dict[TaskName, TaskSpec] = {
         budget=24,
         objectives=[
             "Find complete funnel endpoints.",
-            "Enforce both C1 and C3 malicious structures if confidence is high.",
-            "Preserve benign marketing cluster C2.",
+            "Set confidence and enforce C1 + C3 with minimal false positives.",
+            "Share intel package for both clusters.",
         ],
         nodes=_base_nodes(),
         edges=BASE_EDGES,
@@ -113,17 +148,19 @@ TASKS: Dict[TaskName, TaskSpec] = {
         signal_strength=SIGNALS,
         target_malicious_nodes={"A1", "A2", "P1", "D1", "W1", "A4", "G1", "D3", "W2"},
         target_clusters={"C1", "C3"},
+        required_intel_share_clusters={"C1", "C3"},
+        min_confidence_for_enforcement=0.72,
     ),
     "hard_adaptive_campaign": TaskSpec(
         name="hard_adaptive_campaign",
         difficulty="hard",
-        scenario="Contain an adaptive adversary: after initial enforcement, linked malicious wave attempts re-entry.",
-        max_steps=18,
-        budget=28,
+        scenario="Contain adaptive campaign waves: after first takedown, second-wave infrastructure re-enters.",
+        max_steps=20,
+        budget=32,
         objectives=[
-            "Neutralize cross-cluster malicious infrastructure C1 and C3.",
-            "Maintain precision against benign C2 nodes.",
-            "Submit an incident report after sufficient evidence collection.",
+            "Neutralize initial malicious infrastructure C1 + C3.",
+            "Detect and contain second-wave cluster C4.",
+            "Maintain precision against benign C2 nodes and submit final report.",
         ],
         nodes=_base_nodes(),
         edges=BASE_EDGES,
@@ -131,5 +168,13 @@ TASKS: Dict[TaskName, TaskSpec] = {
         signal_strength=SIGNALS,
         target_malicious_nodes={"A1", "A2", "P1", "D1", "W1", "A4", "G1", "D3", "W2"},
         target_clusters={"C1", "C3"},
+        required_intel_share_clusters={"C1", "C3", "C4"},
+        min_confidence_for_enforcement=0.75,
+        adaptive_wave=True,
+        wave2_nodes=_wave2_nodes(),
+        wave2_edges=WAVE2_EDGES,
+        wave2_signal_strength=WAVE2_SIGNALS,
+        wave2_target_nodes={"A5", "P3", "D4", "W3"},
+        wave2_target_clusters={"C4"},
     ),
 }

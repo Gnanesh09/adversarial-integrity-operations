@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
+import uvicorn
 from fastapi import Body, FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
@@ -21,9 +22,10 @@ ENV = AdversarialIntegrityEnvironment(task_name=DEFAULT_TASK)
 app = FastAPI(title="Adversarial Integrity Operations Env", version="2.0.0")
 
 
-@app.get("/")
-def root() -> dict[str, str]:
-    return {"status": "ok", "env": "adversarial_integrity_operations_env", "web": "/web"}
+@app.get("/", response_class=HTMLResponse)
+def root() -> str:
+    html_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
+    return html_path.read_text(encoding="utf-8")
 
 
 @app.get("/health")
@@ -53,3 +55,11 @@ def state() -> IntegrityState:
 def web_ui() -> str:
     html_path = Path(__file__).resolve().parent.parent / "static" / "index.html"
     return html_path.read_text(encoding="utf-8")
+
+
+def main() -> None:
+    uvicorn.run("server.app:app", host="0.0.0.0", port=7860)
+
+
+if __name__ == "__main__":
+    main()

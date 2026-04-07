@@ -18,6 +18,7 @@
       --c1: #ff6b6b;
       --c2: #6ee7b7;
       --c3: #60a5fa;
+      --c4: #c084fc;
       --unknown: #9ca3af;
     }
     * { box-sizing: border-box; }
@@ -168,6 +169,8 @@
             <li><code>expand_neighbors</code>: discovers nearby graph nodes (requires <code>node_id</code>, optional <code>depth</code>).</li>
             <li><code>request_signal</code>: fetches one signal for a discovered node (requires <code>node_id</code>, <code>signal_type</code>).</li>
             <li><code>label_cluster</code>: stores analyst judgment for a cluster (requires <code>cluster_id</code>, <code>label</code>).</li>
+            <li><code>set_cluster_confidence</code>: sets confidence 0..1 for a cluster (requires <code>cluster_id</code>, <code>confidence</code>).</li>
+            <li><code>request_intel_share</code>: marks campaign intel package shared (requires <code>cluster_id</code>).</li>
             <li><code>enforce_node</code>: enforces one discovered node (requires <code>node_id</code>).</li>
             <li><code>enforce_cluster</code>: enforces all nodes in a cluster (requires <code>cluster_id</code>, e.g. <code>C1</code>).</li>
             <li><code>submit_report</code>: ends episode and finalizes score.</li>
@@ -176,6 +179,7 @@
           <ul class="steps">
             <li><code>signal_type</code>: <code>device_overlap</code>, <code>ip_risk</code>, <code>payment_link_reuse</code></li>
             <li><code>label</code>: <code>benign</code>, <code>suspicious</code>, <code>cib</code></li>
+            <li><code>confidence</code>: float <code>0.00..1.00</code>; enforcement usually needs high confidence (>= ~0.75).</li>
             <li><code>depth</code>: integer <code>1..3</code>; higher depth discovers more nodes but consumes more budget.</li>
           </ul>
         </div>
@@ -212,6 +216,8 @@
         <option>expand_neighbors</option>
         <option>request_signal</option>
         <option>label_cluster</option>
+        <option>set_cluster_confidence</option>
+        <option>request_intel_share</option>
         <option>enforce_node</option>
         <option>enforce_cluster</option>
         <option>submit_report</option>
@@ -241,6 +247,8 @@
 
       <label>depth</label>
       <input id="depth" type="number" min="1" max="3" value="1" />
+      <label>confidence</label>
+      <input id="confidence" type="number" min="0" max="1" step="0.01" placeholder="0.85" />
 
       <button id="stepBtn">POST /step</button>
       <button id="stateBtn" class="btn-muted" style="margin-top:8px;">GET /state</button>
@@ -253,6 +261,7 @@
         <span class="legend-dot" style="background:var(--c1);"></span>C1
         <span class="legend-dot" style="background:var(--c2);margin-left:10px;"></span>C2
         <span class="legend-dot" style="background:var(--c3);margin-left:10px;"></span>C3
+        <span class="legend-dot" style="background:var(--c4);margin-left:10px;"></span>C4
         <span class="legend-dot" style="background:var(--unknown);margin-left:10px;"></span>unknown
       </div>
       <div id="graphWrap">
@@ -283,6 +292,8 @@
     expand_neighbors: "Requires: node_id. Optional: depth (1..3).",
     request_signal: "Requires: node_id + signal_type (device_overlap | ip_risk | payment_link_reuse).",
     label_cluster: "Requires: cluster_id + label (benign | suspicious | cib).",
+    set_cluster_confidence: "Requires: cluster_id + confidence (0..1).",
+    request_intel_share: "Requires: cluster_id to mark intel package shared.",
     enforce_node: "Requires: node_id (must be discovered).",
     enforce_cluster: "Requires: cluster_id (use uppercase like C1, C2, C3).",
     submit_report: "No fields required. Ends episode and computes final score.",
@@ -292,6 +303,7 @@
     if (clusterId === 'C1') return getComputedStyle(document.documentElement).getPropertyValue('--c1').trim();
     if (clusterId === 'C2') return getComputedStyle(document.documentElement).getPropertyValue('--c2').trim();
     if (clusterId === 'C3') return getComputedStyle(document.documentElement).getPropertyValue('--c3').trim();
+    if (clusterId === 'C4') return getComputedStyle(document.documentElement).getPropertyValue('--c4').trim();
     return getComputedStyle(document.documentElement).getPropertyValue('--unknown').trim();
   }
 
@@ -309,6 +321,7 @@
       `<span class="pill">task=${o.task_name}</span>` +
       `<span class="pill">step=${o.step_count}/${o.max_steps}</span>` +
       `<span class="pill">budget=${o.budget_remaining}</span>` +
+      `<span class="pill">wave=${o.current_wave}/${o.max_waves}</span>` +
       `<span class="pill">done=${String(payload.done).toLowerCase()}</span>` +
       `<span class="pill">score=${score}</span>`;
   }
@@ -450,7 +463,11 @@
       cluster_id: document.getElementById('cluster_id').value || null,
       signal_type: document.getElementById('signal_type').value || null,
       label: document.getElementById('label').value || null,
-      depth: Number(document.getElementById('depth').value || 1)
+      depth: Number(document.getElementById('depth').value || 1),
+      confidence: (() => {
+        const raw = document.getElementById('confidence').value;
+        return raw === '' ? null : Number(raw);
+      })()
     };
   }
 
@@ -490,6 +507,8 @@
   document.getElementById('demoEasy').onclick = async () => {
     await runPlan('easy_single_cluster', [
       { action_type: 'expand_neighbors', node_id: 'A1', depth: 2 },
+      { action_type: 'set_cluster_confidence', cluster_id: 'C1', confidence: 0.88 },
+      { action_type: 'request_intel_share', cluster_id: 'C1' },
       { action_type: 'enforce_cluster', cluster_id: 'C1' },
       { action_type: 'submit_report' }
     ]);
@@ -499,6 +518,10 @@
     await runPlan('medium_scam_funnel', [
       { action_type: 'expand_neighbors', node_id: 'A1', depth: 2 },
       { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
+      { action_type: 'set_cluster_confidence', cluster_id: 'C1', confidence: 0.86 },
+      { action_type: 'set_cluster_confidence', cluster_id: 'C3', confidence: 0.84 },
+      { action_type: 'request_intel_share', cluster_id: 'C1' },
+      { action_type: 'request_intel_share', cluster_id: 'C3' },
       { action_type: 'enforce_cluster', cluster_id: 'C1' },
       { action_type: 'enforce_cluster', cluster_id: 'C3' },
       { action_type: 'submit_report' }
@@ -511,8 +534,16 @@
       { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
       { action_type: 'request_signal', node_id: 'D3', signal_type: 'ip_risk' },
       { action_type: 'request_signal', node_id: 'W2', signal_type: 'payment_link_reuse' },
+      { action_type: 'set_cluster_confidence', cluster_id: 'C1', confidence: 0.86 },
+      { action_type: 'set_cluster_confidence', cluster_id: 'C3', confidence: 0.85 },
+      { action_type: 'request_intel_share', cluster_id: 'C1' },
+      { action_type: 'request_intel_share', cluster_id: 'C3' },
       { action_type: 'enforce_cluster', cluster_id: 'C1' },
       { action_type: 'enforce_cluster', cluster_id: 'C3' },
+      { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
+      { action_type: 'set_cluster_confidence', cluster_id: 'C4', confidence: 0.84 },
+      { action_type: 'request_intel_share', cluster_id: 'C4' },
+      { action_type: 'enforce_cluster', cluster_id: 'C4' },
       { action_type: 'submit_report' }
     ]);
   };

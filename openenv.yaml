@@ -1,8 +1,9 @@
 name: adversarial_integrity_ops_env
 version: "2.0.0"
 description: |
-  Real-world integrity operations benchmark for coordinated inauthentic behavior and scam campaign containment.
-  Agents investigate graph-linked entities, request signals, enforce nodes/clusters, and submit incident reports.
+  Production-grade integrity-operations benchmark for coordinated inauthentic behavior and scam campaign containment.
+  Agents investigate graph-linked entities, request threat signals, set cluster confidence, share intel, enforce nodes/clusters, and submit incident reports.
+  Hard mode includes adaptive second-wave adversary re-entry requiring multi-wave containment.
 license: MIT
 author: gg009
 entrypoint:
@@ -22,6 +23,7 @@ tags:
   - integrity-ops
   - cybersec
   - graph-rl
+  - adversarial-simulation
 tasks:
   - id: easy_single_cluster
     difficulty: easy
