@@ -1,0 +1,34 @@
+name: adversarial_integrity_ops_env
+version: "2.0.0"
+description: |
+  Real-world integrity operations benchmark for coordinated inauthentic behavior and scam campaign containment.
+  Agents investigate graph-linked entities, request signals, enforce nodes/clusters, and submit incident reports.
+license: MIT
+author: gg009
+entrypoint:
+  server: server.app:app
+  client: client:AdversarialIntegrityEnv
+models:
+  action: models:IntegrityAction
+  observation: models:IntegrityObservation
+  reward: models:IntegrityReward
+  state: models:IntegrityState
+runtime:
+  framework: fastapi
+  host: 0.0.0.0
+  port: 7860
+tags:
+  - openenv
+  - integrity-ops
+  - cybersec
+  - graph-rl
+tasks:
+  - id: easy_single_cluster
+    difficulty: easy
+    grader: task_graders:grade_easy_single_cluster
+  - id: medium_scam_funnel
+    difficulty: medium
+    grader: task_graders:grade_medium_scam_funnel
+  - id: hard_adaptive_campaign
+    difficulty: hard
+    grader: task_graders:grade_hard_adaptive_campaign

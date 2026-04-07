@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from typing import Any, Dict, List, Optional
+
+from openai import OpenAI
+
+from client import AdversarialIntegrityEnv
+from models import IntegrityAction
+
+
+API_BASE_URL = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
+MODEL_NAME = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
+API_KEY = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
+LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
+ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
+BENCHMARK = os.getenv("BENCHMARK", "adversarial_integrity_ops_env")
+MAX_STEPS_CAP = int(os.getenv("MAX_STEPS", "20"))
+TEMPERATURE = float(os.getenv("TEMPERATURE", "0.0"))
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "220"))
+
+TASKS = ["easy_single_cluster", "medium_scam_funnel", "hard_adaptive_campaign"]
+
+SYSTEM_PROMPT = """
+You are an integrity operations agent.
+Return ONLY JSON with keys: action_type, node_id, cluster_id, signal_type, label, depth.
+Allowed action_type: inspect_node, expand_neighbors, request_signal, label_cluster, enforce_node, enforce_cluster, submit_report.
+Use discovered information from observation. Avoid false positives on benign cluster C2.
+When enough evidence exists, enforce malicious clusters and submit_report.
+""".strip()
+
+
+def log_start(task: str, env: str, model: str) -> None:
+    print(f"[START] task={task} env={env} model={model}", flush=True)
+
+
+def log_step(step: int, action: str, reward: float, done: bool, error: Optional[str]) -> None:
+    print(
+        f"[STEP] step={step} action={action} reward={reward:.2f} done={str(done).lower()} error={error if error else 'null'}",
+        flush=True,
+    )
+
+
+def log_end(success: bool, steps: int, score: float, rewards: List[float]) -> None:
+    rewards_str = ",".join(f"{r:.2f}" for r in rewards)
+    print(f"[END] success={str(success).lower()} steps={steps} score={score:.3f} rewards={rewards_str}", flush=True)
+
+
+def _safe_parse_action(raw: str) -> Dict[str, Any]:
+    fallback = {
+        "action_type": "submit_report",
+        "node_id": None,
+        "cluster_id": None,
+        "signal_type": None,
+        "label": None,
+        "depth": 1,
+    }
+    try:
+        obj = json.loads(raw)
+        fallback.update({k: obj.get(k) for k in fallback.keys()})
+        if not isinstance(fallback["depth"], int):
+            fallback["depth"] = 1
+        return fallback
+    except Exception:
+        return fallback
+
+
+def build_prompt(observation: Dict[str, Any], history: List[str]) -> str:
+    return (
+        f"Task={observation['task_name']} difficulty={observation['difficulty']}\\n"
+        f"Scenario={observation['scenario']}\\n"
+        f"Step={observation['step_count']}/{observation['max_steps']} budget={observation['budget_remaining']}\\n"
+        f"Discovered nodes={observation['discovered_nodes']}\\n"
+        f"Discovered edges={observation['discovered_edges']}\\n"
+        f"Signals={observation['discovered_signals']}\\n"
+        f"Suspected clusters={observation['suspected_clusters']}\\n"
+        f"Enforced nodes={observation['enforced_nodes']}\\n"
+        f"Pending objectives={observation['pending_objectives']}\\n"
+        f"Last action error={observation.get('last_action_error')}\\n"
+        f"History={history[-4:] if history else []}"
+    )
+
+
+def get_model_action(client: OpenAI, observation: Dict[str, Any], history: List[str]) -> Dict[str, Any]:
+    try:
+        completion = client.chat.completions.create(
+            model=MODEL_NAME,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": build_prompt(observation, history)},
+            ],
+            temperature=TEMPERATURE,
+            max_tokens=MAX_TOKENS,
+            stream=False,
+        )
+        content = (completion.choices[0].message.content or "").strip()
+        return _safe_parse_action(content)
+    except Exception:
+        return _safe_parse_action("{}")
+
+
+async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> float:
+    rewards: List[float] = []
+    history: List[str] = []
+    steps = 0
+    score = 0.0
+    success = False
+
+    log_start(task=task, env=BENCHMARK, model=MODEL_NAME)
+    try:
+        result = await env.reset(task_name=task)
+        max_steps = min(MAX_STEPS_CAP, result.observation.max_steps)
+
+        for i in range(1, max_steps + 1):
+            if result.done:
+                break
+            obs = result.observation.model_dump()
+            action_payload = get_model_action(client, obs, history)
+            action = IntegrityAction(**action_payload)
+
+            result = await env.step(action)
+            reward = float(result.reward or 0.0)
+            done = bool(result.done)
+            error = result.info.get("last_action_error") if isinstance(result.info, dict) else None
+            action_str = json.dumps(action.model_dump(), separators=(",", ":"))
+
+            log_step(i, action_str, reward, done, error)
+            history.append(f"s={i} a={action_str} r={reward:.2f} d={done}")
+            rewards.append(reward)
+            steps = i
+            if done:
+                break
+
+        info = result.info if isinstance(result.info, dict) else {}
+        score = float(info.get("submission_score", 0.0))
+        score = max(0.0, min(1.0, score))
+        success = score >= 0.65
+        return score
+    finally:
+        log_end(success, steps, score, rewards)
+
+
+async def main() -> None:
+    if not API_KEY:
+        raise RuntimeError("Missing HF_TOKEN or OPENAI_API_KEY")
+
+    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
+
+    env = await AdversarialIntegrityEnv.from_docker_image(LOCAL_IMAGE_NAME) if LOCAL_IMAGE_NAME else AdversarialIntegrityEnv(base_url=ENV_BASE_URL)
+
+    try:
+        for task in TASKS:
+            await run_task(client, env, task)
+    finally:
+        await env.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

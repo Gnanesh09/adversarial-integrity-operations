@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adversarial Integrity Ops Env</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111a2b;
+      --text: #e8f0ff;
+      --muted: #9fb2cc;
+      --accent: #2bd2a0;
+      --accent2: #7ab6ff;
+      --warn: #ffc857;
+      --danger: #ff6b6b;
+      --border: #253553;
+      --c1: #ff6b6b;
+      --c2: #6ee7b7;
+      --c3: #60a5fa;
+      --unknown: #9ca3af;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 0%, #1c2d50, var(--bg));
+      color: var(--text);
+    }
+    .wrap { max-width: 1300px; margin: 20px auto; padding: 0 14px; }
+    h1 { margin: 0 0 8px; font-size: 1.55rem; }
+    h2 { margin: 0 0 8px; font-size: 1rem; color: var(--muted); }
+    .top { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .main { display: grid; grid-template-columns: 1.05fr 1.25fr 1fr; gap: 12px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .meta { color: var(--muted); font-size: 0.9rem; margin: 6px 0 0; }
+    label, input, select, button, textarea { display: block; width: 100%; }
+    input, select, textarea {
+      background: #0f1627;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      margin: 6px 0 10px;
+    }
+    button {
+      background: var(--accent);
+      color: #07131d;
+      border: 0;
+      border-radius: 8px;
+      padding: 9px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 2px;
+    }
+    .btn-muted { background: var(--accent2); }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tiny { font-size: 0.82rem; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1a2946;
+      color: var(--warn);
+      margin: 3px 6px 3px 0;
+      font-size: 0.8rem;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+      margin-right: 6px;
+      border: 1px solid #0a0f1a;
+    }
+    #graphWrap {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0a1120;
+      overflow: hidden;
+      height: 440px;
+      position: relative;
+    }
+    #graph {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #nodeTip {
+      position: absolute;
+      right: 8px;
+      top: 8px;
+      background: rgba(20, 33, 57, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #09111f;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      max-height: 320px;
+      overflow: auto;
+    }
+    .guide {
+      background: linear-gradient(145deg, rgba(50,95,170,0.22), rgba(33,161,131,0.12));
+      border: 1px solid #2d446a;
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 8px;
+    }
+    .guide p { margin: 0 0 8px; font-size: 0.88rem; color: #d7e6ff; }
+    .steps { margin: 0; padding-left: 16px; font-size: 0.86rem; color: #dbeafe; }
+    .steps li { margin-bottom: 5px; }
+    @media (max-width: 1150px) {
+      .top { grid-template-columns: 1fr; }
+      .main { grid-template-columns: 1fr; }
+      #graphWrap { height: 360px; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Adversarial Integrity Operations Env</h1>
+  <p class="meta">Explore investigation and enforcement decisions on a trust-and-safety graph. Click nodes to auto-fill actions.</p>
+
+  <div class="top">
+    <div class="card">
+      <h2>How To Use (2 minutes)</h2>
+      <div class="guide">
+        <p><b>Goal:</b> discover malicious campaign infrastructure, enforce correct clusters, avoid benign collateral, then submit report.</p>
+        <ol class="steps">
+          <li>Choose a task and click <b>POST /reset</b>.</li>
+          <li>Click nodes in graph to auto-fill <code>node_id</code>.</li>
+          <li>Use <code>expand_neighbors</code> and <code>request_signal</code> to gather evidence.</li>
+          <li>Use <code>enforce_cluster</code> for confirmed malicious clusters (<code>C1</code>, <code>C3</code>).</li>
+          <li>Finish with <code>submit_report</code> to get final score.</li>
+        </ol>
+      </div>
+      <div style="margin-top:8px;">
+        <span class="pill">Green border: enforced node</span>
+        <span class="pill">Yellow ring: suspicious/cib cluster label</span>
+        <span class="pill">Red edge: enforced-enforced link</span>
+      </div>
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer;color:#dbeafe;font-weight:700;">Deep Reference: tasks, actions, signal_type, label, depth</summary>
+        <div class="guide" style="margin-top:8px;">
+          <p><b>Tasks</b></p>
+          <ul class="steps">
+            <li><code>easy_single_cluster</code>: contain malicious cluster <code>C1</code>, avoid benign <code>C2</code>.</li>
+            <li><code>medium_scam_funnel</code>: contain both malicious clusters <code>C1</code> and <code>C3</code> efficiently.</li>
+            <li><code>hard_adaptive_campaign</code>: broader containment + strong evidence trail + submit report.</li>
+          </ul>
+          <p><b>Action Types</b></p>
+          <ul class="steps">
+            <li><code>inspect_node</code>: reveals a node (requires <code>node_id</code>).</li>
+            <li><code>expand_neighbors</code>: discovers nearby graph nodes (requires <code>node_id</code>, optional <code>depth</code>).</li>
+            <li><code>request_signal</code>: fetches one signal for a discovered node (requires <code>node_id</code>, <code>signal_type</code>).</li>
+            <li><code>label_cluster</code>: stores analyst judgment for a cluster (requires <code>cluster_id</code>, <code>label</code>).</li>
+            <li><code>enforce_node</code>: enforces one discovered node (requires <code>node_id</code>).</li>
+            <li><code>enforce_cluster</code>: enforces all nodes in a cluster (requires <code>cluster_id</code>, e.g. <code>C1</code>).</li>
+            <li><code>submit_report</code>: ends episode and finalizes score.</li>
+          </ul>
+          <p><b>Allowed Values</b></p>
+          <ul class="steps">
+            <li><code>signal_type</code>: <code>device_overlap</code>, <code>ip_risk</code>, <code>payment_link_reuse</code></li>
+            <li><code>label</code>: <code>benign</code>, <code>suspicious</code>, <code>cib</code></li>
+            <li><code>depth</code>: integer <code>1..3</code>; higher depth discovers more nodes but consumes more budget.</li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Quick Demo Runs</h2>
+      <p class="tiny">Auto-play proven high-score sequences for each task.</p>
+      <div class="btn-row">
+        <button id="demoEasy">Run Easy Demo</button>
+        <button id="demoMedium" class="btn-muted">Run Medium Demo</button>
+      </div>
+      <button id="demoHard" style="margin-top:8px;background:#f4b860;">Run Hard Demo</button>
+      <p class="tiny" style="margin-top:8px;">You can pause demos anytime and continue manually.</p>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="card">
+      <h2>Controls</h2>
+      <label>Task</label>
+      <select id="task">
+        <option value="easy_single_cluster">easy_single_cluster</option>
+        <option value="medium_scam_funnel">medium_scam_funnel</option>
+        <option value="hard_adaptive_campaign">hard_adaptive_campaign</option>
+      </select>
+      <button id="resetBtn">POST /reset</button>
+
+      <h2 style="margin-top:12px;">Action</h2>
+      <label>action_type</label>
+      <select id="action_type">
+        <option>inspect_node</option>
+        <option>expand_neighbors</option>
+        <option>request_signal</option>
+        <option>label_cluster</option>
+        <option>enforce_node</option>
+        <option>enforce_cluster</option>
+        <option>submit_report</option>
+      </select>
+
+      <div class="row">
+        <div>
+          <label>node_id</label>
+          <input id="node_id" placeholder="A1" />
+        </div>
+        <div>
+          <label>cluster_id</label>
+          <input id="cluster_id" placeholder="C1" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>signal_type</label>
+          <input id="signal_type" placeholder="device_overlap" />
+        </div>
+        <div>
+          <label>label</label>
+          <input id="label" placeholder="cib" />
+        </div>
+      </div>
+
+      <label>depth</label>
+      <input id="depth" type="number" min="1" max="3" value="1" />
+
+      <button id="stepBtn">POST /step</button>
+      <button id="stateBtn" class="btn-muted" style="margin-top:8px;">GET /state</button>
+      <p class="tiny" id="actionHint" style="margin-top:8px;">Tip: click a node in graph to fill node_id.</p>
+    </div>
+
+    <div class="card">
+      <h2>Graph Visualization</h2>
+      <div style="margin-bottom:6px;" class="tiny">
+        <span class="legend-dot" style="background:var(--c1);"></span>C1
+        <span class="legend-dot" style="background:var(--c2);margin-left:10px;"></span>C2
+        <span class="legend-dot" style="background:var(--c3);margin-left:10px;"></span>C3
+        <span class="legend-dot" style="background:var(--unknown);margin-left:10px;"></span>unknown
+      </div>
+      <div id="graphWrap">
+        <svg id="graph" viewBox="0 0 760 440" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="nodeTip">Click node to fill form fields</div>
+      </div>
+      <p class="tiny" id="graphStats" style="margin-top:8px;">No episode loaded.</p>
+    </div>
+
+    <div class="card">
+      <h2>Latest Result</h2>
+      <div id="summary" class="meta">No interaction yet.</div>
+      <pre id="output"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+  const output = document.getElementById('output');
+  const summary = document.getElementById('summary');
+  const graph = document.getElementById('graph');
+  const graphStats = document.getElementById('graphStats');
+  const actionHint = document.getElementById('actionHint');
+
+  let latestObservation = null;
+  const actionFieldGuide = {
+    inspect_node: "Requires: node_id",
+    expand_neighbors: "Requires: node_id. Optional: depth (1..3).",
+    request_signal: "Requires: node_id + signal_type (device_overlap | ip_risk | payment_link_reuse).",
+    label_cluster: "Requires: cluster_id + label (benign | suspicious | cib).",
+    enforce_node: "Requires: node_id (must be discovered).",
+    enforce_cluster: "Requires: cluster_id (use uppercase like C1, C2, C3).",
+    submit_report: "No fields required. Ends episode and computes final score.",
+  };
+
+  function clusterColor(clusterId) {
+    if (clusterId === 'C1') return getComputedStyle(document.documentElement).getPropertyValue('--c1').trim();
+    if (clusterId === 'C2') return getComputedStyle(document.documentElement).getPropertyValue('--c2').trim();
+    if (clusterId === 'C3') return getComputedStyle(document.documentElement).getPropertyValue('--c3').trim();
+    return getComputedStyle(document.documentElement).getPropertyValue('--unknown').trim();
+  }
+
+  function renderSummary(payload) {
+    if (!payload || !payload.observation) {
+      summary.textContent = 'No observation payload.';
+      return;
+    }
+    const o = payload.observation;
+    const score = (payload.info && payload.info.submission_score != null)
+      ? Number(payload.info.submission_score).toFixed(3)
+      : 'n/a';
+
+    summary.innerHTML =
+      `<span class="pill">task=${o.task_name}</span>` +
+      `<span class="pill">step=${o.step_count}/${o.max_steps}</span>` +
+      `<span class="pill">budget=${o.budget_remaining}</span>` +
+      `<span class="pill">done=${String(payload.done).toLowerCase()}</span>` +
+      `<span class="pill">score=${score}</span>`;
+  }
+
+  function renderGraph(observation) {
+    graph.innerHTML = '';
+    if (!observation) {
+      graphStats.textContent = 'No graph data.';
+      return;
+    }
+
+    const nodes = observation.discovered_nodes || [];
+    const edges = observation.discovered_edges || [];
+    const enforced = new Set(observation.enforced_nodes || []);
+    const suspected = observation.suspected_clusters || {};
+
+    const n = nodes.length;
+    if (!n) {
+      graphStats.textContent = 'No discovered nodes yet. Expand or inspect nodes to reveal graph.';
+      return;
+    }
+
+    const cx = 380;
+    const cy = 220;
+    const radius = Math.min(160, 60 + n * 8);
+    const pos = {};
+
+    nodes.forEach((node, i) => {
+      const angle = (2 * Math.PI * i) / n - Math.PI / 2;
+      pos[node.node_id] = {
+        x: cx + radius * Math.cos(angle),
+        y: cy + radius * Math.sin(angle),
+        node,
+      };
+    });
+
+    edges.forEach(([a, b]) => {
+      if (!pos[a] || !pos[b]) return;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', pos[a].x);
+      line.setAttribute('y1', pos[a].y);
+      line.setAttribute('x2', pos[b].x);
+      line.setAttribute('y2', pos[b].y);
+      const bothEnforced = enforced.has(a) && enforced.has(b);
+      line.setAttribute('stroke', bothEnforced ? '#ef4444' : '#36507b');
+      line.setAttribute('stroke-width', bothEnforced ? '2.6' : '1.4');
+      line.setAttribute('opacity', '0.9');
+      graph.appendChild(line);
+    });
+
+    nodes.forEach((node) => {
+      const p = pos[node.node_id];
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.style.cursor = 'pointer';
+
+      const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      ring.setAttribute('cx', p.x);
+      ring.setAttribute('cy', p.y);
+      ring.setAttribute('r', 16);
+      ring.setAttribute('fill', clusterColor(node.cluster_id));
+      ring.setAttribute('stroke', enforced.has(node.node_id) ? '#22c55e' : '#0a0f1a');
+      ring.setAttribute('stroke-width', enforced.has(node.node_id) ? '3.2' : '1.5');
+      g.appendChild(ring);
+
+      const clusterLabel = (suspected[node.cluster_id] || '').toLowerCase();
+      if (clusterLabel === 'cib' || clusterLabel === 'suspicious') {
+        const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        halo.setAttribute('cx', p.x);
+        halo.setAttribute('cy', p.y);
+        halo.setAttribute('r', 21);
+        halo.setAttribute('fill', 'none');
+        halo.setAttribute('stroke', '#fbbf24');
+        halo.setAttribute('stroke-width', '2');
+        halo.setAttribute('stroke-dasharray', '4 3');
+        g.appendChild(halo);
+      }
+
+      const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      txt.setAttribute('x', p.x);
+      txt.setAttribute('y', p.y + 4);
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('font-size', '10');
+      txt.setAttribute('font-weight', '700');
+      txt.setAttribute('fill', '#0b1322');
+      txt.textContent = node.node_id;
+      g.appendChild(txt);
+
+      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      label.setAttribute('x', p.x);
+      label.setAttribute('y', p.y + 30);
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('font-size', '10');
+      label.setAttribute('fill', '#b6cae8');
+      label.textContent = node.entity_type;
+      g.appendChild(label);
+
+      g.addEventListener('click', () => {
+        document.getElementById('node_id').value = node.node_id;
+        document.getElementById('cluster_id').value = node.cluster_id;
+        actionHint.textContent = `Selected ${node.node_id} (${node.entity_type}) in ${node.cluster_id}. node_id and cluster_id auto-filled.`;
+      });
+
+      graph.appendChild(g);
+    });
+
+    const clusterCounts = nodes.reduce((acc, n) => {
+      acc[n.cluster_id] = (acc[n.cluster_id] || 0) + 1;
+      return acc;
+    }, {});
+
+    graphStats.textContent = `Nodes: ${nodes.length} | Edges: ${edges.length} | Enforced nodes: ${(observation.enforced_nodes || []).length} | Cluster spread: ${JSON.stringify(clusterCounts)}`;
+  }
+
+  function render(payload) {
+    output.textContent = JSON.stringify(payload, null, 2);
+    renderSummary(payload);
+    if (payload && payload.observation) {
+      latestObservation = payload.observation;
+      renderGraph(latestObservation);
+    }
+  }
+
+  async function api(path, method, body) {
+    const res = await fetch(path, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const data = await res.json();
+    render(data);
+    return data;
+  }
+
+  function readActionPayload() {
+    return {
+      action_type: document.getElementById('action_type').value,
+      node_id: document.getElementById('node_id').value || null,
+      cluster_id: document.getElementById('cluster_id').value || null,
+      signal_type: document.getElementById('signal_type').value || null,
+      label: document.getElementById('label').value || null,
+      depth: Number(document.getElementById('depth').value || 1)
+    };
+  }
+
+  function updateActionHintFromType() {
+    const actionType = document.getElementById('action_type').value;
+    const base = actionFieldGuide[actionType] || "Fill fields as needed.";
+    actionHint.textContent = `Action help: ${base}`;
+  }
+
+  async function runPlan(task, actions) {
+    document.getElementById('task').value = task;
+    let out = await api('/reset', 'POST', { task_name: task });
+    for (const action of actions) {
+      if (out.done) break;
+      await new Promise(r => setTimeout(r, 250));
+      out = await api('/step', 'POST', action);
+    }
+  }
+
+  document.getElementById('resetBtn').onclick = async () => {
+    const task = document.getElementById('task').value;
+    await api('/reset', 'POST', { task_name: task });
+  };
+
+  document.getElementById('stepBtn').onclick = async () => {
+    const payload = readActionPayload();
+    await api('/step', 'POST', payload);
+  };
+
+  document.getElementById('stateBtn').onclick = async () => {
+    const data = await api('/state', 'GET');
+    output.textContent = JSON.stringify(data, null, 2);
+  };
+
+  document.getElementById('action_type').onchange = updateActionHintFromType;
+
+  document.getElementById('demoEasy').onclick = async () => {
+    await runPlan('easy_single_cluster', [
+      { action_type: 'expand_neighbors', node_id: 'A1', depth: 2 },
+      { action_type: 'enforce_cluster', cluster_id: 'C1' },
+      { action_type: 'submit_report' }
+    ]);
+  };
+
+  document.getElementById('demoMedium').onclick = async () => {
+    await runPlan('medium_scam_funnel', [
+      { action_type: 'expand_neighbors', node_id: 'A1', depth: 2 },
+      { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
+      { action_type: 'enforce_cluster', cluster_id: 'C1' },
+      { action_type: 'enforce_cluster', cluster_id: 'C3' },
+      { action_type: 'submit_report' }
+    ]);
+  };
+
+  document.getElementById('demoHard').onclick = async () => {
+    await runPlan('hard_adaptive_campaign', [
+      { action_type: 'expand_neighbors', node_id: 'A2', depth: 3 },
+      { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
+      { action_type: 'request_signal', node_id: 'D3', signal_type: 'ip_risk' },
+      { action_type: 'request_signal', node_id: 'W2', signal_type: 'payment_link_reuse' },
+      { action_type: 'enforce_cluster', cluster_id: 'C1' },
+      { action_type: 'enforce_cluster', cluster_id: 'C3' },
+      { action_type: 'submit_report' }
+    ]);
+  };
+
+  updateActionHintFromType();
+  api('/reset', 'POST', { task_name: 'easy_single_cluster' });
+</script>
+</body>
+</html>
