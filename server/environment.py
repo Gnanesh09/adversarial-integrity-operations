@@ -267,8 +267,27 @@ class AdversarialIntegrityEnvironment:
             if not cluster:
                 return "missing cluster_id"
 
+            existing_clusters = {node.cluster_id for node in self._nodes.values()}
+            if cluster not in existing_clusters:
+                return f"unknown cluster_id: {cluster}"
+
+            discovered_in_cluster = any(
+                node_id in self._discovered_nodes and node.cluster_id == cluster
+                for node_id, node in self._nodes.items()
+            )
+            if not discovered_in_cluster:
+                self._budget_remaining -= 1
+                return f"cluster {cluster} has no discovered nodes; gather evidence before enforcement"
+
+            if cluster in self._active_required_intel and cluster not in self._intel_shared_clusters:
+                self._budget_remaining -= 1
+                return f"intel share required before enforcing {cluster}"
+
             confidence = self._cluster_confidence.get(cluster)
-            if confidence is not None and confidence < self._task.min_confidence_for_enforcement:
+            if confidence is None:
+                self._budget_remaining -= 1
+                return f"missing confidence for {cluster}; set_cluster_confidence first"
+            if confidence < self._task.min_confidence_for_enforcement:
                 self._budget_remaining -= 1
                 return (
                     f"confidence too low for enforcement: {confidence:.2f} < "

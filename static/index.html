@@ -285,6 +285,9 @@
   const graph = document.getElementById('graph');
   const graphStats = document.getElementById('graphStats');
   const actionHint = document.getElementById('actionHint');
+  const currentSessionId = (globalThis.crypto && globalThis.crypto.randomUUID)
+    ? globalThis.crypto.randomUUID()
+    : `web-${Date.now()}`;
 
   let latestObservation = null;
   const actionFieldGuide = {
@@ -445,11 +448,22 @@
     }
   }
 
+  function withSession(path) {
+    if (path.startsWith('/step') || path.startsWith('/state')) {
+      const joiner = path.includes('?') ? '&' : '?';
+      return `${path}${joiner}session_id=${encodeURIComponent(currentSessionId)}`;
+    }
+    return path;
+  }
+
   async function api(path, method, body) {
-    const res = await fetch(path, {
+    const payload = (path === '/reset')
+      ? { ...(body || {}), session_id: currentSessionId }
+      : body;
+    const res = await fetch(withSession(path), {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined
+      body: payload ? JSON.stringify(payload) : undefined
     });
     const data = await res.json();
     render(data);

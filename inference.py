@@ -11,9 +11,9 @@ from client import AdversarialIntegrityEnv
 from models import IntegrityAction
 
 
-API_BASE_URL = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
-MODEL_NAME = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
-API_KEY = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
+API_BASE_URL = os.getenv("API_BASE_URL", "")
+MODEL_NAME = os.getenv("MODEL_NAME", "")
+HF_TOKEN = os.getenv("HF_TOKEN")
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
 BENCHMARK = os.getenv("BENCHMARK", "adversarial_integrity_ops_env")
@@ -151,10 +151,14 @@ async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> f
 
 
 async def main() -> None:
-    if not API_KEY:
-        raise RuntimeError("Missing HF_TOKEN or OPENAI_API_KEY")
+    if not HF_TOKEN:
+        raise RuntimeError("Missing HF_TOKEN")
+    if not API_BASE_URL:
+        raise RuntimeError("Missing API_BASE_URL")
+    if not MODEL_NAME:
+        raise RuntimeError("Missing MODEL_NAME")
 
-    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
+    client = OpenAI(base_url=API_BASE_URL, api_key=HF_TOKEN)
 
     env = (
         await AdversarialIntegrityEnv.from_docker_image(LOCAL_IMAGE_NAME)

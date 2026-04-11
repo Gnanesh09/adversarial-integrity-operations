@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import subprocess
+import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -20,6 +21,7 @@ class AdversarialIntegrityEnv:
     def __init__(self, base_url: str = "http://127.0.0.1:7860", container: Optional[_ContainerHandle] = None) -> None:
         self.base_url = base_url.rstrip("/")
         self._container = container
+        self.session_id = str(uuid.uuid4())
         self._client = httpx.AsyncClient(timeout=30.0)
 
     async def __aenter__(self) -> "AdversarialIntegrityEnv":
@@ -57,19 +59,30 @@ class AdversarialIntegrityEnv:
         await env.close()
         raise RuntimeError("timed out waiting for container health")
 
-    async def reset(self, task_name: Optional[TaskName] = None) -> StepResult:
-        payload: Dict[str, Any] = {"task_name": task_name} if task_name else {}
+    async def reset(self, task_name: Optional[TaskName] = None, session_id: Optional[str] = None) -> StepResult:
+        if session_id:
+            self.session_id = session_id
+        payload: Dict[str, Any] = {"session_id": self.session_id}
+        if task_name:
+            payload["task_name"] = task_name
         res = await self._client.post(f"{self.base_url}/reset", json=payload)
         res.raise_for_status()
-        return StepResult.model_validate(res.json())
+        out = StepResult.model_validate(res.json())
+        if isinstance(out.info, dict) and isinstance(out.info.get("session_id"), str):
+            self.session_id = str(out.info["session_id"])
+        return out
 
     async def step(self, action: IntegrityAction) -> StepResult:
-        res = await self._client.post(f"{self.base_url}/step", json=action.model_dump())
+        res = await self._client.post(
+            f"{self.base_url}/step",
+            params={"session_id": self.session_id},
+            json=action.model_dump(),
+        )
         res.raise_for_status()
         return StepResult.model_validate(res.json())
 
     async def state(self) -> IntegrityState:
-        res = await self._client.get(f"{self.base_url}/state")
+        res = await self._client.get(f"{self.base_url}/state", params={"session_id": self.session_id})
         res.raise_for_status()
         return IntegrityState.model_validate(res.json())
 
