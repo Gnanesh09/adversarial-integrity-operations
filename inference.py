@@ -203,6 +203,7 @@ async def run_task(client: OpenAI, env: DroneRLEnv, task: str) -> float:
 
 
 async def main() -> None:
+    # Validator-required env variables.
     api_base_url = os.environ["API_BASE_URL"]
     model_name = os.environ["MODEL_NAME"]
     api_key = os.environ["API_KEY"]
@@ -241,11 +242,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception as e:
-        print(f"[DEBUG] inference main failed: {e}", flush=True)
-        # Emit terminal lines even on failure so parser can complete.
-        for task in TASKS:
-            log_start(task=task, env=BENCHMARK, model=MODEL_NAME or "none")
-            log_end(False, 0, 0.0, [])
+    asyncio.run(main())
