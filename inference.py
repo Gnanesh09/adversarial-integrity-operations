@@ -13,7 +13,7 @@ from models import IntegrityAction
 
 API_BASE_URL = os.getenv("API_BASE_URL", "")
 MODEL_NAME = os.getenv("MODEL_NAME", "")
-HF_TOKEN = os.getenv("HF_TOKEN")
+API_KEY = os.getenv("API_KEY")
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
 BENCHMARK = os.getenv("BENCHMARK", "adversarial_integrity_ops_env")
@@ -91,9 +91,7 @@ def build_prompt(observation: Dict[str, Any], history: List[str]) -> str:
     )
 
 
-def get_model_action(client: Optional[OpenAI], observation: Dict[str, Any], history: List[str]) -> Dict[str, Any]:
-    if client is None:
-        return heuristic_action(observation)
+def get_model_action(client: OpenAI, observation: Dict[str, Any], history: List[str]) -> Dict[str, Any]:
     try:
         completion = client.chat.completions.create(
             model=MODEL_NAME,
@@ -144,7 +142,7 @@ def heuristic_action(observation: Dict[str, Any]) -> Dict[str, Any]:
     return {"action_type": "submit_report"}
 
 
-async def run_task(client: Optional[OpenAI], env: AdversarialIntegrityEnv, task: str) -> float:
+async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> float:
     rewards: List[float] = []
     history: List[str] = []
     steps = 0
@@ -188,12 +186,14 @@ async def run_task(client: Optional[OpenAI], env: AdversarialIntegrityEnv, task:
 
 
 async def main() -> None:
-    client: Optional[OpenAI] = None
-    if HF_TOKEN and API_BASE_URL and MODEL_NAME:
-        try:
-            client = OpenAI(base_url=API_BASE_URL, api_key=HF_TOKEN)
-        except Exception:
-            client = None
+    if not API_BASE_URL:
+        raise RuntimeError("Missing API_BASE_URL")
+    if not MODEL_NAME:
+        raise RuntimeError("Missing MODEL_NAME")
+    if not API_KEY:
+        raise RuntimeError("Missing API_KEY")
+
+    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
 
     env = (
         await AdversarialIntegrityEnv.from_docker_image(LOCAL_IMAGE_NAME)
