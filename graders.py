@@ -1,97 +1,65 @@
 from __future__ import annotations
 
-from typing import Dict, Optional, Set, Tuple
-
-from tasks import TaskSpec
+from typing import Dict
 
 
-def _safe_div(numerator: float, denominator: float) -> float:
-    return numerator / denominator if denominator > 0 else 0.0
-
-
-def _confidence_quality(
-    cluster_confidence: Dict[str, float],
-    target_clusters: Set[str],
-    benign_overconfidence: Optional[float],
-) -> float:
-    if not target_clusters:
-        return 1.0
-
-    expected = 0.85
-    vals = []
-    for cluster in sorted(target_clusters):
-        c = cluster_confidence.get(cluster)
-        if c is None:
-            vals.append(0.0)
-        else:
-            vals.append(max(0.0, 1.0 - abs(c - expected)))
-
-    quality = sum(vals) / len(vals)
-
-    if benign_overconfidence is not None and benign_overconfidence > 0.5:
-        quality = max(0.0, quality - (benign_overconfidence - 0.5))
-
-    return quality
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, value))
 
 
 def grade_episode(
-    task: TaskSpec,
-    discovered_nodes: Set[str],
-    enforced_nodes: Set[str],
-    enforced_clusters: Set[str],
-    report_submitted: bool,
+    *,
+    waypoints_reached: int,
+    waypoints_total: int,
+    mission_completed: bool,
+    landed_safely: bool,
+    collisions: int,
+    nofly_violations: int,
+    battery_remaining: float,
+    battery_capacity: float,
     budget_remaining: int,
-    cluster_confidence: Dict[str, float],
-    intel_shared_clusters: Set[str],
-    active_target_nodes: Optional[Set[str]] = None,
-    active_target_clusters: Optional[Set[str]] = None,
-    required_intel_share_clusters: Optional[Set[str]] = None,
-    wave_completion: float = 1.0,
-) -> Tuple[float, Dict[str, float]]:
-    target_nodes = active_target_nodes if active_target_nodes is not None else task.target_malicious_nodes
-    target_clusters = active_target_clusters if active_target_clusters is not None else task.target_clusters
-    required_intel = (
-        required_intel_share_clusters
-        if required_intel_share_clusters is not None
-        else task.required_intel_share_clusters
-    )
+    max_budget: int,
+    avg_stability: float,
+    report_submitted: bool,
+    required_sensor_mode_used: bool,
+    wave_completion: float,
+) -> tuple[float, Dict[str, float]]:
+    coverage = _clamp01(waypoints_reached / max(1, waypoints_total))
+    mission_success = 1.0 if mission_completed else 0.0
+    landing_quality = 1.0 if landed_safely else 0.0
 
-    benign_nodes = {nid for nid, node in task.nodes.items() if not node.malicious}
-
-    discovered_coverage = _safe_div(len(discovered_nodes & target_nodes), len(target_nodes))
-
-    true_positives = len(enforced_nodes & target_nodes)
-    false_positives = len(enforced_nodes & benign_nodes)
-    precision = _safe_div(true_positives, true_positives + false_positives)
-
-    cluster_hits = _safe_div(len(enforced_clusters & target_clusters), len(target_clusters))
-    efficiency = max(0.0, min(1.0, budget_remaining / max(task.budget, 1)))
+    safety = _clamp01(1.0 - (0.55 * min(collisions, 2) + 0.2 * min(nofly_violations, 3)))
+    energy_efficiency = _clamp01(battery_remaining / max(1.0, battery_capacity))
+    budget_efficiency = _clamp01(budget_remaining / max(1, max_budget))
+    stability = _clamp01(avg_stability)
     report_quality = 1.0 if report_submitted else 0.0
-    intel_coverage = _safe_div(len(intel_shared_clusters & required_intel), len(required_intel))
-
-    benign_confidence = cluster_confidence.get("C2")
-    confidence_quality = _confidence_quality(cluster_confidence, target_clusters, benign_confidence)
+    sensor_compliance = 1.0 if required_sensor_mode_used else 0.0
+    wave_score = _clamp01(wave_completion)
 
     score = (
-        0.22 * discovered_coverage
-        + 0.18 * precision
-        + 0.17 * cluster_hits
-        + 0.08 * efficiency
-        + 0.08 * report_quality
-        + 0.09 * intel_coverage
-        + 0.08 * confidence_quality
-        + 0.10 * max(0.0, min(1.0, wave_completion))
+        0.22 * coverage
+        + 0.16 * mission_success
+        + 0.10 * landing_quality
+        + 0.15 * safety
+        + 0.08 * energy_efficiency
+        + 0.06 * budget_efficiency
+        + 0.07 * stability
+        + 0.06 * report_quality
+        + 0.05 * sensor_compliance
+        + 0.05 * wave_score
     )
-    score = max(0.0, min(1.0, score))
+    score = _clamp01(score)
 
     metrics = {
-        "discovered_coverage": discovered_coverage,
-        "precision": precision,
-        "cluster_hits": cluster_hits,
-        "efficiency": efficiency,
+        "coverage": coverage,
+        "mission_success": mission_success,
+        "landing_quality": landing_quality,
+        "safety": safety,
+        "energy_efficiency": energy_efficiency,
+        "budget_efficiency": budget_efficiency,
+        "stability": stability,
         "report_quality": report_quality,
-        "intel_coverage": intel_coverage,
-        "confidence_quality": confidence_quality,
-        "wave_completion": max(0.0, min(1.0, wave_completion)),
+        "sensor_compliance": sensor_compliance,
+        "wave_completion": wave_score,
     }
     return score, metrics

@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 
-from models import IntegrityAction, IntegrityState, StepResult, TaskName
+from models import DroneAction, DroneState, StepResult, TaskName
 
 
 @dataclass
@@ -17,21 +17,21 @@ class _ContainerHandle:
     container_id: str
 
 
-class AdversarialIntegrityEnv:
+class DroneRLEnv:
     def __init__(self, base_url: str = "http://127.0.0.1:7860", container: Optional[_ContainerHandle] = None) -> None:
         self.base_url = base_url.rstrip("/")
         self._container = container
         self.session_id = str(uuid.uuid4())
         self._client = httpx.AsyncClient(timeout=30.0)
 
-    async def __aenter__(self) -> "AdversarialIntegrityEnv":
+    async def __aenter__(self) -> "DroneRLEnv":
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:  # type: ignore[no-untyped-def]
         await self.close()
 
     @classmethod
-    async def from_docker_image(cls, image_name: Optional[str]) -> "AdversarialIntegrityEnv":
+    async def from_docker_image(cls, image_name: Optional[str]) -> "DroneRLEnv":
         if not image_name:
             raise ValueError("image_name is required for from_docker_image")
 
@@ -72,7 +72,7 @@ class AdversarialIntegrityEnv:
             self.session_id = str(out.info["session_id"])
         return out
 
-    async def step(self, action: IntegrityAction) -> StepResult:
+    async def step(self, action: DroneAction) -> StepResult:
         res = await self._client.post(
             f"{self.base_url}/step",
             params={"session_id": self.session_id},
@@ -81,10 +81,10 @@ class AdversarialIntegrityEnv:
         res.raise_for_status()
         return StepResult.model_validate(res.json())
 
-    async def state(self) -> IntegrityState:
+    async def state(self) -> DroneState:
         res = await self._client.get(f"{self.base_url}/state", params={"session_id": self.session_id})
         res.raise_for_status()
-        return IntegrityState.model_validate(res.json())
+        return DroneState.model_validate(res.json())
 
     async def close(self) -> None:
         try:

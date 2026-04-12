@@ -3,9 +3,9 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "adversarial-integrity-ops-openenv"
-version = "2.0.0"
-description = "OpenEnv benchmark for adversarial integrity campaign detection and containment"
+name = "meta-drone-rl-openenv"
+version = "3.0.0"
+description = "OpenEnv benchmark for autonomous drone mission control under safety and adversarial constraints"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

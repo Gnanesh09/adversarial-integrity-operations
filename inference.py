@@ -7,29 +7,28 @@ from typing import Any, Dict, List, Optional
 
 from openai import OpenAI
 
-from client import AdversarialIntegrityEnv
-from models import IntegrityAction
+from client import DroneRLEnv
+from models import DroneAction
 
 
 API_BASE_URL = os.getenv("API_BASE_URL", "")
 MODEL_NAME = os.getenv("MODEL_NAME", "")
-API_KEY = os.getenv("API_KEY")
+HF_TOKEN = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
-BENCHMARK = os.getenv("BENCHMARK", "adversarial_integrity_ops_env")
-MAX_STEPS_CAP = int(os.getenv("MAX_STEPS", "24"))
+BENCHMARK = os.getenv("BENCHMARK", "meta_drone_rl_env")
+MAX_STEPS_CAP = int(os.getenv("MAX_STEPS", "160"))
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.0"))
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "260"))
 
-TASKS = ["easy_single_cluster", "medium_scam_funnel", "hard_adaptive_campaign"]
+TASKS = ["easy_corridor_flight", "medium_urban_delivery", "hard_adversarial_rescue"]
 
 SYSTEM_PROMPT = """
-You are an integrity operations agent.
-Return ONLY JSON with keys: action_type, node_id, cluster_id, signal_type, label, depth, confidence.
-Allowed action_type: inspect_node, expand_neighbors, request_signal, label_cluster, set_cluster_confidence, request_intel_share, enforce_node, enforce_cluster, submit_report.
-Use discovered information from observation. Avoid false positives on benign cluster C2.
-Set confidence >= 0.75 before enforcing malicious clusters.
-Share intel for required clusters before submit_report.
+You are a drone mission controller.
+Return ONLY JSON with keys: action_type, throttle, pitch, roll, yaw_rate, sensor_mode, target_x, target_y, target_z.
+Allowed action_type: direct_control, set_sensor_mode, set_waypoint_target, ack_alert, emergency_land, submit_report.
+Use safe control. Avoid collisions and no-fly zones. Reach all waypoints, then submit_report.
+Use required sensor mode when requested by objectives.
 """.strip()
 
 
@@ -51,23 +50,21 @@ def log_end(success: bool, steps: int, score: float, rewards: List[float]) -> No
 
 def _safe_parse_action(raw: str) -> Dict[str, Any]:
     fallback: Dict[str, Any] = {
-        "action_type": "submit_report",
-        "node_id": None,
-        "cluster_id": None,
-        "signal_type": None,
-        "label": None,
-        "depth": 1,
-        "confidence": None,
+        "action_type": "direct_control",
+        "throttle": 0.2,
+        "pitch": 0.0,
+        "roll": 0.0,
+        "yaw_rate": 0.0,
+        "sensor_mode": None,
+        "target_x": None,
+        "target_y": None,
+        "target_z": None,
     }
     try:
         obj = json.loads(raw)
-        for k in fallback.keys():
-            if k in obj:
-                fallback[k] = obj[k]
-        if not isinstance(fallback["depth"], int):
-            fallback["depth"] = 1
-        if fallback["confidence"] is not None:
-            fallback["confidence"] = float(max(0.0, min(1.0, float(fallback["confidence"]))))
+        for key in fallback:
+            if key in obj:
+                fallback[key] = obj[key]
         return fallback
     except Exception:
         return fallback
@@ -77,14 +74,14 @@ def build_prompt(observation: Dict[str, Any], history: List[str]) -> str:
     return (
         f"Task={observation['task_name']} difficulty={observation['difficulty']}\\n"
         f"Scenario={observation['scenario']}\\n"
-        f"Step={observation['step_count']}/{observation['max_steps']} budget={observation['budget_remaining']} wave={observation['current_wave']}/{observation['max_waves']}\\n"
-        f"Discovered nodes={observation['discovered_nodes']}\\n"
-        f"Discovered edges={observation['discovered_edges']}\\n"
-        f"Signals={observation['discovered_signals']}\\n"
-        f"Suspected clusters={observation['suspected_clusters']}\\n"
-        f"Cluster confidence={observation['cluster_confidence']}\\n"
-        f"Intel shared={observation['intel_shared_clusters']}\\n"
-        f"Enforced nodes={observation['enforced_nodes']}\\n"
+        f"Step={observation['step_count']}/{observation['max_steps']} sim_time={observation['sim_time_s']}\\n"
+        f"Battery={observation['battery_remaining']}/{observation['battery_capacity']} budget={observation['budget_remaining']}\\n"
+        f"Position={observation['position']} velocity={observation['velocity']} orientation={observation['orientation']}\\n"
+        f"Wind={observation['wind']} sensor_mode={observation['sensor_mode']}\\n"
+        f"Active waypoint={observation['active_waypoint']} remaining={observation['waypoints_remaining']} reached={observation['waypoints_reached']}\\n"
+        f"Distances obstacle={observation['obstacle_distance_min']} nofly={observation['nofly_distance_min']} in_nofly={observation['in_nofly_zone']}\\n"
+        f"Collision={observation['collision']} spoofed={observation['gps_spoofed']} spoof_conf={observation['spoof_confidence']} wave={observation['current_wave']}/{observation['max_waves']}\\n"
+        f"Alerts={observation['alerts']}\\n"
         f"Pending objectives={observation['pending_objectives']}\\n"
         f"Last action error={observation.get('last_action_error')}\\n"
         f"History={history[-5:] if history else []}"
@@ -109,40 +106,55 @@ def get_model_action(client: OpenAI, observation: Dict[str, Any], history: List[
         return heuristic_action(observation)
 
 
+def _to_float(v: Any, default: float) -> float:
+    try:
+        return float(v)
+    except Exception:
+        return default
+
+
 def heuristic_action(observation: Dict[str, Any]) -> Dict[str, Any]:
-    enforced_clusters = set(observation.get("enforced_clusters", []))
-    confidence = observation.get("cluster_confidence", {}) or {}
-    intel_shared = set(observation.get("intel_shared_clusters", []))
-    discovered_nodes = observation.get("discovered_nodes", []) or []
-    task_name = str(observation.get("task_name", ""))
+    if observation.get("collision"):
+        return {"action_type": "submit_report"}
 
-    targets: List[str]
-    if task_name == "easy_single_cluster":
-        targets = ["C1"]
-    elif task_name == "medium_scam_funnel":
-        targets = ["C1", "C3"]
-    else:
-        targets = ["C1", "C3", "C4"]
+    if observation.get("in_nofly_zone"):
+        return {"action_type": "direct_control", "throttle": 0.2, "pitch": -0.5, "roll": -0.4, "yaw_rate": 0.1}
 
-    for cluster in targets:
-        if cluster in enforced_clusters:
-            continue
-        has_discovered = any(str(n.get("cluster_id")) == cluster for n in discovered_nodes if isinstance(n, dict))
-        if not has_discovered:
-            for node in discovered_nodes:
-                if isinstance(node, dict) and node.get("node_id"):
-                    return {"action_type": "expand_neighbors", "node_id": str(node["node_id"]), "depth": 2}
-            return {"action_type": "inspect_node", "node_id": "A1"}
-        if cluster not in confidence:
-            return {"action_type": "set_cluster_confidence", "cluster_id": cluster, "confidence": 0.85}
-        if cluster not in intel_shared:
-            return {"action_type": "request_intel_share", "cluster_id": cluster}
-        return {"action_type": "enforce_cluster", "cluster_id": cluster}
+    required_mode = None
+    for objective in observation.get("pending_objectives", []):
+        if "required sensor mode" in objective:
+            required_mode = objective.split(":", 1)[-1].strip().strip(".")
+            break
+    if required_mode in {"vision", "lidar", "rf"} and observation.get("sensor_mode") != required_mode:
+        return {"action_type": "set_sensor_mode", "sensor_mode": required_mode}
 
-    return {"action_type": "submit_report"}
+    wp = observation.get("active_waypoint")
+    pos = observation.get("position", {})
+    if not wp:
+        return {"action_type": "submit_report"}
+
+    dx = _to_float(wp.get("x"), 0.0) - _to_float(pos.get("x"), 0.0)
+    dy = _to_float(wp.get("y"), 0.0) - _to_float(pos.get("y"), 0.0)
+    dz = _to_float(wp.get("z"), 0.0) - _to_float(pos.get("z"), 0.0)
+
+    pitch = max(-0.7, min(0.7, dx / 40.0))
+    roll = max(-0.7, min(0.7, dy / 40.0))
+    throttle = max(-0.6, min(0.8, 0.25 + dz / 24.0))
+
+    if observation.get("obstacle_distance_min", 999.0) < 8.0:
+        roll = -0.7 if roll >= 0 else 0.7
+        pitch = pitch * 0.6
+
+    return {
+        "action_type": "direct_control",
+        "throttle": round(throttle, 3),
+        "pitch": round(pitch, 3),
+        "roll": round(roll, 3),
+        "yaw_rate": 0.05,
+    }
 
 
-async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> float:
+async def run_task(client: OpenAI, env: DroneRLEnv, task: str) -> float:
     rewards: List[float] = []
     history: List[str] = []
     steps = 0
@@ -157,9 +169,10 @@ async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> f
         for i in range(1, max_steps + 1):
             if result.done:
                 break
+
             obs = result.observation.model_dump()
             action_payload = get_model_action(client, obs, history)
-            action = IntegrityAction(**action_payload)
+            action = DroneAction(**action_payload)
 
             result = await env.step(action)
             reward = float(result.reward or 0.0)
@@ -171,6 +184,7 @@ async def run_task(client: OpenAI, env: AdversarialIntegrityEnv, task: str) -> f
             history.append(f"s={i} a={action_str} r={reward:.2f} d={done}")
             rewards.append(reward)
             steps = i
+
             if done:
                 break
 
@@ -190,15 +204,15 @@ async def main() -> None:
         raise RuntimeError("Missing API_BASE_URL")
     if not MODEL_NAME:
         raise RuntimeError("Missing MODEL_NAME")
-    if not API_KEY:
-        raise RuntimeError("Missing API_KEY")
+    if not HF_TOKEN:
+        raise RuntimeError("Missing HF_TOKEN")
 
-    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
+    client = OpenAI(base_url=API_BASE_URL, api_key=HF_TOKEN)
 
     env = (
-        await AdversarialIntegrityEnv.from_docker_image(LOCAL_IMAGE_NAME)
+        await DroneRLEnv.from_docker_image(LOCAL_IMAGE_NAME)
         if LOCAL_IMAGE_NAME
-        else AdversarialIntegrityEnv(base_url=ENV_BASE_URL)
+        else DroneRLEnv(base_url=ENV_BASE_URL)
     )
 
     try:

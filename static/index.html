@@ -1,569 +1,2196 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Adversarial Integrity Ops Env</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Meta OpenEnv Drone RL v3</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=SF+Mono:wght@400&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
   <style>
+    /* ════════════════════════════════════════════
+       DESIGN TOKENS (Apple/Meta Inspired)
+       ════════════════════════════════════════════ */
     :root {
-      --bg: #0b1220;
-      --panel: #111a2b;
-      --text: #e8f0ff;
-      --muted: #9fb2cc;
-      --accent: #2bd2a0;
-      --accent2: #7ab6ff;
-      --warn: #ffc857;
-      --danger: #ff6b6b;
-      --border: #253553;
-      --c1: #ff6b6b;
-      --c2: #6ee7b7;
-      --c3: #60a5fa;
-      --c4: #c084fc;
-      --unknown: #9ca3af;
+      /* Surfaces */
+      --bg-primary: #000000;
+      --bg-secondary: #0a0a0a;
+      --bg-tertiary: #111111;
+      --bg-elevated: #1a1a1a;
+      --bg-glass: rgba(255, 255, 255, 0.03);
+      --bg-glass-hover: rgba(255, 255, 255, 0.06);
+      --bg-glass-active: rgba(255, 255, 255, 0.08);
+
+      /* Borders */
+      --border-subtle: rgba(255, 255, 255, 0.06);
+      --border-default: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.15);
+      --border-focus: rgba(88, 166, 255, 0.5);
+
+      /* Typography */
+      --text-primary: #f5f5f7;
+      --text-secondary: #a1a1a6;
+      --text-tertiary: #6e6e73;
+      --text-inverse: #000000;
+
+      /* Accent colors — Meta blue spectrum */
+      --accent-primary: #0a84ff;
+      --accent-primary-hover: #409cff;
+      --accent-secondary: #5e5ce6;
+      --accent-gradient: linear-gradient(135deg, #0a84ff, #5e5ce6);
+
+      /* Semantic */
+      --success: #30d158;
+      --success-muted: rgba(48, 209, 88, 0.15);
+      --warning: #ffd60a;
+      --warning-muted: rgba(255, 214, 10, 0.12);
+      --danger: #ff453a;
+      --danger-muted: rgba(255, 69, 58, 0.15);
+      --info: #64d2ff;
+      --info-muted: rgba(100, 210, 255, 0.12);
+
+      /* Spacing */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-10: 40px;
+      --space-12: 48px;
+
+      /* Radii */
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --radius-2xl: 24px;
+      --radius-full: 9999px;
+
+      /* Shadows */
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.15);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.2);
+      --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.3);
+      --shadow-glow: 0 0 40px rgba(10, 132, 255, 0.15);
+
+      /* Transitions */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --duration-fast: 150ms;
+      --duration-normal: 250ms;
+      --duration-slow: 400ms;
+
+      /* Layout */
+      --sidebar-width: 380px;
+      --header-height: 64px;
     }
-    * { box-sizing: border-box; }
-    body {
+
+    /* ════════════════════════════════════════════
+       RESET & BASE
+       ════════════════════════════════════════════ */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
       margin: 0;
-      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-      background: radial-gradient(circle at 20% 0%, #1c2d50, var(--bg));
-      color: var(--text);
+      padding: 0;
     }
-    .wrap { max-width: 1300px; margin: 20px auto; padding: 0 14px; }
-    h1 { margin: 0 0 8px; font-size: 1.55rem; }
-    h2 { margin: 0 0 8px; font-size: 1rem; color: var(--muted); }
-    .top { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; margin-bottom: 12px; }
-    .main { display: grid; grid-template-columns: 1.05fr 1.25fr 1fr; gap: 12px; }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
+
+    html {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
     }
-    .meta { color: var(--muted); font-size: 0.9rem; margin: 6px 0 0; }
-    label, input, select, button, textarea { display: block; width: 100%; }
-    input, select, textarea {
-      background: #0f1627;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px;
-      margin: 6px 0 10px;
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text-primary);
+      background: var(--bg-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
     }
-    button {
-      background: var(--accent);
-      color: #07131d;
-      border: 0;
-      border-radius: 8px;
-      padding: 9px;
-      font-weight: 700;
-      cursor: pointer;
-      margin-top: 2px;
+
+    /* Ambient background effects */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -200px;
+      left: -100px;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(10, 132, 255, 0.08) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: ambientFloat 20s ease-in-out infinite;
     }
-    .btn-muted { background: var(--accent2); }
-    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .tiny { font-size: 0.82rem; color: var(--muted); }
-    .pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: #1a2946;
-      color: var(--warn);
-      margin: 3px 6px 3px 0;
-      font-size: 0.8rem;
+
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -200px;
+      right: -100px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(94, 92, 230, 0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: ambientFloat 25s ease-in-out infinite reverse;
     }
-    .legend-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 999px;
-      display: inline-block;
-      margin-right: 6px;
-      border: 1px solid #0a0f1a;
+
+    @keyframes ambientFloat {
+
+      0%,
+      100% {
+        transform: translate(0, 0) scale(1);
+      }
+
+      33% {
+        transform: translate(60px, 30px) scale(1.1);
+      }
+
+      66% {
+        transform: translate(-40px, 60px) scale(0.95);
+      }
     }
-    #graphWrap {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #0a1120;
-      overflow: hidden;
-      height: 440px;
+
+    /* ════════════════════════════════════════════
+       LAYOUT STRUCTURE
+       ════════════════════════════════════════════ */
+    .app {
       position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
     }
-    #graph {
-      width: 100%;
+
+    /* Header */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: var(--header-height);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--space-6);
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-gradient);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      box-shadow: var(--shadow-glow);
+    }
+
+    .logo-text {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-text span {
+      color: var(--text-tertiary);
+      font-weight: 400;
+    }
+
+    .header-badges {
+      display: flex;
+      gap: var(--space-2);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      padding: var(--space-1) var(--space-3);
+      border-radius: var(--radius-full);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      transition: all var(--duration-fast) var(--ease-out);
+    }
+
+    .badge:hover {
+      background: var(--bg-glass-hover);
+      border-color: var(--border-default);
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    .badge-dot.warn {
+      background: var(--warning);
+    }
+
+    .badge-dot.danger {
+      background: var(--danger);
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.4;
+      }
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    .session-id {
+      font-family: 'JetBrains Mono', 'SF Mono', monospace;
+      font-size: 11px;
+      color: var(--text-tertiary);
+      padding: var(--space-1) var(--space-3);
+      background: var(--bg-glass);
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: var(--sidebar-width) 1fr;
+      gap: 0;
+      height: calc(100vh - var(--header-height));
+    }
+
+    /* ════════════════════════════════════════════
+       SIDEBAR
+       ════════════════════════════════════════════ */
+    .sidebar {
       height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      border-right: 1px solid var(--border-subtle);
+      background: rgba(10, 10, 10, 0.6);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+    }
+
+    /* Custom scrollbar */
+    .sidebar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .sidebar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .sidebar::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+    }
+
+    .sidebar::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Section */
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: var(--space-2);
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-tertiary);
+    }
+
+    .section-action {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent-primary);
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+      transition: color var(--duration-fast);
+    }
+
+    .section-action:hover {
+      color: var(--accent-primary-hover);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: var(--space-1) 0;
+    }
+
+    /* ════════════════════════════════════════════
+       FORM CONTROLS
+       ════════════════════════════════════════════ */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .field-row {
+      display: grid;
+      gap: var(--space-2);
+    }
+
+    .field-row.cols-2 {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .field-row.cols-3 {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    /* Input */
+    .input {
+      width: 100%;
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+      background: var(--bg-glass);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 400;
+      outline: none;
+      transition: all var(--duration-fast) var(--ease-out);
+      -moz-appearance: textfield;
+    }
+
+    .input::-webkit-inner-spin-button,
+    .input::-webkit-outer-spin-button {
+      opacity: 0.3;
+    }
+
+    .input::placeholder {
+      color: var(--text-tertiary);
+    }
+
+    .input:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-glass-hover);
+    }
+
+    .input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.15);
+      background: var(--bg-glass-active);
+    }
+
+    /* Select */
+    .select {
+      width: 100%;
+      padding: var(--space-2) var(--space-3);
+      padding-right: var(--space-8);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+      background: var(--bg-glass);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 400;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%236e6e73'%3E%3Cpath d='M6 8.5L1.5 4h9L6 8.5z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      transition: all var(--duration-fast) var(--ease-out);
+    }
+
+    .select:hover {
+      border-color: var(--border-strong);
+      background-color: var(--bg-glass-hover);
+    }
+
+    .select:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.15);
+    }
+
+    .select option {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    /* ════════════════════════════════════════════
+       BUTTONS
+       ════════════════════════════════════════════ */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
+      padding: var(--space-2) var(--space-4);
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      transition: all var(--duration-fast) var(--ease-out);
+      position: relative;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: white;
+      opacity: 0;
+      transition: opacity var(--duration-fast);
+    }
+
+    .btn:hover::after {
+      opacity: 0.05;
+    }
+
+    /* Primary */
+    .btn-primary {
+      background: var(--accent-primary);
+      color: white;
+      border-color: rgba(255, 255, 255, 0.1);
+      box-shadow: var(--shadow-sm), 0 0 20px rgba(10, 132, 255, 0.2);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-primary-hover);
+      box-shadow: var(--shadow-md), 0 0 30px rgba(10, 132, 255, 0.3);
+    }
+
+    /* Secondary */
+    .btn-secondary {
+      background: var(--bg-glass);
+      color: var(--text-primary);
+      border-color: var(--border-default);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-glass-hover);
+      border-color: var(--border-strong);
+    }
+
+    /* Success */
+    .btn-success {
+      background: rgba(48, 209, 88, 0.15);
+      color: var(--success);
+      border-color: rgba(48, 209, 88, 0.3);
+    }
+
+    .btn-success:hover {
+      background: rgba(48, 209, 88, 0.25);
+      border-color: rgba(48, 209, 88, 0.5);
+      box-shadow: 0 0 20px rgba(48, 209, 88, 0.15);
+    }
+
+    /* Danger */
+    .btn-danger {
+      background: rgba(255, 69, 58, 0.12);
+      color: var(--danger);
+      border-color: rgba(255, 69, 58, 0.25);
+    }
+
+    .btn-danger:hover {
+      background: rgba(255, 69, 58, 0.2);
+      border-color: rgba(255, 69, 58, 0.4);
+      box-shadow: 0 0 20px rgba(255, 69, 58, 0.15);
+    }
+
+    /* Ghost */
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-secondary);
+      border-color: transparent;
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-glass);
+      color: var(--text-primary);
+    }
+
+    /* Full-width button variant */
+    .btn-block {
+      width: 100%;
+    }
+
+    .btn-group {
+      display: grid;
+      gap: var(--space-2);
+    }
+
+    .btn-group.cols-2 {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .btn-group.cols-3 {
+      grid-template-columns: 1fr 1fr 1fr;
+    }
+
+    /* ════════════════════════════════════════════
+       CONTENT AREA
+       ════════════════════════════════════════════ */
+    .content {
+      height: 100%;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      padding: var(--space-5);
+      gap: var(--space-5);
+    }
+
+    .content::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .content::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .content::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+    }
+
+    /* Arena Canvas Container */
+    .arena-container {
+      position: relative;
+      width: 100%;
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      background: #050505;
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-lg);
+      flex-shrink: 0;
+    }
+
+    .arena-container::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .arena-canvas {
+      width: 100%;
+      height: 520px;
       display: block;
     }
-    #nodeTip {
+
+    /* Arena overlay HUD */
+    .arena-hud {
       position: absolute;
-      right: 8px;
-      top: 8px;
-      background: rgba(20, 33, 57, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 8px;
-      font-size: 0.78rem;
-      color: var(--muted);
+      top: var(--space-4);
+      left: var(--space-4);
+      right: var(--space-4);
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 3;
     }
-    pre {
-      white-space: pre-wrap;
-      word-break: break-word;
-      background: #09111f;
-      padding: 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      max-height: 320px;
+
+    .arena-hud-item {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-1) var(--space-3);
+      border-radius: var(--radius-full);
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .arena-hud-item .value {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ════════════════════════════════════════════
+       METRICS / KPI GRID
+       ════════════════════════════════════════════ */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: var(--space-3);
+    }
+
+    .metric-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: var(--space-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      transition: all var(--duration-normal) var(--ease-out);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--accent-gradient);
+      opacity: 0;
+      transition: opacity var(--duration-normal);
+    }
+
+    .metric-card:hover {
+      background: var(--bg-glass-hover);
+      border-color: var(--border-default);
+      transform: translateY(-1px);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .metric-card:hover::before {
+      opacity: 1;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .metric-value {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .metric-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+    }
+
+    .metric-sub.success {
+      color: var(--success);
+    }
+
+    .metric-sub.warning {
+      color: var(--warning);
+    }
+
+    .metric-sub.danger {
+      color: var(--danger);
+    }
+
+    .metric-sub.info {
+      color: var(--info);
+    }
+
+    /* Progress bar */
+    .progress {
+      height: 4px;
+      border-radius: var(--radius-full);
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      margin-top: var(--space-1);
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent-gradient);
+      transition: width var(--duration-slow) var(--ease-out);
+      position: relative;
+    }
+
+    .progress-fill::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 20px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3));
+      border-radius: inherit;
+    }
+
+    .progress-fill.success {
+      background: linear-gradient(90deg, #30d158, #34c759);
+    }
+
+    .progress-fill.warning {
+      background: linear-gradient(90deg, #ff9f0a, #ffd60a);
+    }
+
+    .progress-fill.danger {
+      background: linear-gradient(90deg, #ff453a, #ff6961);
+    }
+
+    /* ════════════════════════════════════════════
+       STATUS BAR
+       ════════════════════════════════════════════ */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-md);
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      font-weight: 500;
+      transition: all var(--duration-normal) var(--ease-out);
+    }
+
+    .status-bar.ok {
+      color: var(--success);
+      border-color: rgba(48, 209, 88, 0.2);
+      background: rgba(48, 209, 88, 0.05);
+    }
+
+    .status-bar.warn {
+      color: var(--warning);
+      border-color: rgba(255, 214, 10, 0.2);
+      background: rgba(255, 214, 10, 0.05);
+    }
+
+    .status-bar.bad {
+      color: var(--danger);
+      border-color: rgba(255, 69, 58, 0.2);
+      background: rgba(255, 69, 58, 0.05);
+    }
+
+    .status-icon {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-bar.ok .status-icon {
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .status-bar.warn .status-icon {
+      background: var(--warning);
+      box-shadow: 0 0 8px var(--warning);
+    }
+
+    .status-bar.bad .status-icon {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+
+    /* ════════════════════════════════════════════
+       JSON OUTPUT / CODE BLOCK
+       ════════════════════════════════════════════ */
+    .code-block {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: rgba(5, 5, 5, 0.8);
+    }
+
+    .code-block-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--space-3) var(--space-4);
+      background: var(--bg-glass);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .code-block-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .code-block pre {
+      margin: 0;
+      padding: var(--space-4);
+      max-height: 200px;
       overflow: auto;
+      font-family: 'JetBrains Mono', 'SF Mono', monospace;
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      tab-size: 2;
     }
-    .guide {
-      background: linear-gradient(145deg, rgba(50,95,170,0.22), rgba(33,161,131,0.12));
-      border: 1px solid #2d446a;
-      border-radius: 10px;
-      padding: 10px;
-      margin-top: 8px;
+
+    .code-block pre::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
     }
-    .guide p { margin: 0 0 8px; font-size: 0.88rem; color: #d7e6ff; }
-    .steps { margin: 0; padding-left: 16px; font-size: 0.86rem; color: #dbeafe; }
-    .steps li { margin-bottom: 5px; }
-    @media (max-width: 1150px) {
-      .top { grid-template-columns: 1fr; }
-      .main { grid-template-columns: 1fr; }
-      #graphWrap { height: 360px; }
+
+    .code-block pre::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+    }
+
+    /* ════════════════════════════════════════════
+       SIDEBAR SPECIFIC COMPONENTS
+       ════════════════════════════════════════════ */
+    .control-card {
+      background: var(--bg-glass);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: var(--space-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      transition: border-color var(--duration-normal);
+    }
+
+    .control-card:hover {
+      border-color: var(--border-default);
+    }
+
+    .control-card-title {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .control-card-title .icon {
+      width: 20px;
+      height: 20px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+
+    .control-card-title .icon.blue {
+      background: rgba(10, 132, 255, 0.15);
+      color: var(--accent-primary);
+    }
+
+    .control-card-title .icon.green {
+      background: var(--success-muted);
+      color: var(--success);
+    }
+
+    .control-card-title .icon.orange {
+      background: var(--warning-muted);
+      color: var(--warning);
+    }
+
+    .control-card-title .icon.red {
+      background: var(--danger-muted);
+      color: var(--danger);
+    }
+
+    .control-card-title .icon.purple {
+      background: rgba(94, 92, 230, 0.15);
+      color: var(--accent-secondary);
+    }
+
+    /* Keyboard shortcut hint */
+    .hint {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      line-height: 1.5;
+    }
+
+    .hint kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 4px;
+      background: var(--bg-glass-hover);
+      border: 1px solid var(--border-default);
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    /* Auto training indicator */
+    .auto-indicator {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .auto-indicator.running {
+      background: rgba(48, 209, 88, 0.1);
+      color: var(--success);
+      border: 1px solid rgba(48, 209, 88, 0.2);
+    }
+
+    .auto-indicator.stopped {
+      background: var(--bg-glass);
+      color: var(--text-tertiary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .auto-indicator .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    .auto-indicator.running .dot {
+      background: var(--success);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .auto-indicator.stopped .dot {
+      background: var(--text-tertiary);
+    }
+
+    /* ════════════════════════════════════════════
+       ANIMATIONS
+       ════════════════════════════════════════════ */
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateX(-12px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .section {
+      animation: fadeIn var(--duration-slow) var(--ease-out) both;
+    }
+
+    .section:nth-child(2) {
+      animation-delay: 50ms;
+    }
+
+    .section:nth-child(3) {
+      animation-delay: 100ms;
+    }
+
+    .section:nth-child(4) {
+      animation-delay: 150ms;
+    }
+
+    .section:nth-child(5) {
+      animation-delay: 200ms;
+    }
+
+    .metric-card {
+      animation: fadeIn var(--duration-slow) var(--ease-out) both;
+    }
+
+    .metric-card:nth-child(1) {
+      animation-delay: 100ms;
+    }
+
+    .metric-card:nth-child(2) {
+      animation-delay: 150ms;
+    }
+
+    .metric-card:nth-child(3) {
+      animation-delay: 200ms;
+    }
+
+    .metric-card:nth-child(4) {
+      animation-delay: 250ms;
+    }
+
+    .metric-card:nth-child(5) {
+      animation-delay: 300ms;
+    }
+
+    .metric-card:nth-child(6) {
+      animation-delay: 350ms;
+    }
+
+    /* ════════════════════════════════════════════
+       RESPONSIVE
+       ════════════════════════════════════════════ */
+    @media (max-width: 1200px) {
+      .metrics-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 1024px) {
+      .main {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+
+      .sidebar {
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .arena-canvas {
+        height: 400px;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 768px) {
+      :root {
+        --sidebar-width: 100%;
+      }
+
+      .header {
+        padding: 0 var(--space-4);
+      }
+
+      .header-badges {
+        display: none;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .arena-canvas {
+        height: 300px;
+      }
+
+      .field-row.cols-3 {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    /* ════════════════════════════════════════════
+       FOCUS VISIBLE
+       ════════════════════════════════════════════ */
+    :focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    button:focus:not(:focus-visible),
+    input:focus:not(:focus-visible),
+    select:focus:not(:focus-visible) {
+      outline: none;
+    }
+
+    /* Disabled states */
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      pointer-events: none;
     }
   </style>
 </head>
+
 <body>
-<div class="wrap">
-  <h1>Adversarial Integrity Operations Env</h1>
-  <p class="meta">Explore investigation and enforcement decisions on a trust-and-safety graph. Click nodes to auto-fill actions.</p>
-
-  <div class="top">
-    <div class="card">
-      <h2>How To Use (2 minutes)</h2>
-      <div class="guide">
-        <p><b>Goal:</b> discover malicious campaign infrastructure, enforce correct clusters, avoid benign collateral, then submit report.</p>
-        <ol class="steps">
-          <li>Choose a task and click <b>POST /reset</b>.</li>
-          <li>Click nodes in graph to auto-fill <code>node_id</code>.</li>
-          <li>Use <code>expand_neighbors</code> and <code>request_signal</code> to gather evidence.</li>
-          <li>Use <code>enforce_cluster</code> for confirmed malicious clusters (<code>C1</code>, <code>C3</code>).</li>
-          <li>Finish with <code>submit_report</code> to get final score.</li>
-        </ol>
-      </div>
-      <div style="margin-top:8px;">
-        <span class="pill">Green border: enforced node</span>
-        <span class="pill">Yellow ring: suspicious/cib cluster label</span>
-        <span class="pill">Red edge: enforced-enforced link</span>
-      </div>
-      <details style="margin-top:10px;">
-        <summary style="cursor:pointer;color:#dbeafe;font-weight:700;">Deep Reference: tasks, actions, signal_type, label, depth</summary>
-        <div class="guide" style="margin-top:8px;">
-          <p><b>Tasks</b></p>
-          <ul class="steps">
-            <li><code>easy_single_cluster</code>: contain malicious cluster <code>C1</code>, avoid benign <code>C2</code>.</li>
-            <li><code>medium_scam_funnel</code>: contain both malicious clusters <code>C1</code> and <code>C3</code> efficiently.</li>
-            <li><code>hard_adaptive_campaign</code>: broader containment + strong evidence trail + submit report.</li>
-          </ul>
-          <p><b>Action Types</b></p>
-          <ul class="steps">
-            <li><code>inspect_node</code>: reveals a node (requires <code>node_id</code>).</li>
-            <li><code>expand_neighbors</code>: discovers nearby graph nodes (requires <code>node_id</code>, optional <code>depth</code>).</li>
-            <li><code>request_signal</code>: fetches one signal for a discovered node (requires <code>node_id</code>, <code>signal_type</code>).</li>
-            <li><code>label_cluster</code>: stores analyst judgment for a cluster (requires <code>cluster_id</code>, <code>label</code>).</li>
-            <li><code>set_cluster_confidence</code>: sets confidence 0..1 for a cluster (requires <code>cluster_id</code>, <code>confidence</code>).</li>
-            <li><code>request_intel_share</code>: marks campaign intel package shared (requires <code>cluster_id</code>).</li>
-            <li><code>enforce_node</code>: enforces one discovered node (requires <code>node_id</code>).</li>
-            <li><code>enforce_cluster</code>: enforces all nodes in a cluster (requires <code>cluster_id</code>, e.g. <code>C1</code>).</li>
-            <li><code>submit_report</code>: ends episode and finalizes score.</li>
-          </ul>
-          <p><b>Allowed Values</b></p>
-          <ul class="steps">
-            <li><code>signal_type</code>: <code>device_overlap</code>, <code>ip_risk</code>, <code>payment_link_reuse</code></li>
-            <li><code>label</code>: <code>benign</code>, <code>suspicious</code>, <code>cib</code></li>
-            <li><code>confidence</code>: float <code>0.00..1.00</code>; enforcement usually needs high confidence (>= ~0.75).</li>
-            <li><code>depth</code>: integer <code>1..3</code>; higher depth discovers more nodes but consumes more budget.</li>
-          </ul>
+  <div class="app">
+    <!-- ═══════════════ HEADER ═══════════════ -->
+    <header class="header">
+      <div class="header-left">
+        <div class="logo">
+          <div class="logo-icon">◈</div>
+          <div class="logo-text">OpenEnv <span>Drone RL v3</span></div>
         </div>
-      </details>
-    </div>
-
-    <div class="card">
-      <h2>Quick Demo Runs</h2>
-      <p class="tiny">Auto-play proven high-score sequences for each task.</p>
-      <div class="btn-row">
-        <button id="demoEasy">Run Easy Demo</button>
-        <button id="demoMedium" class="btn-muted">Run Medium Demo</button>
+        <div class="header-badges">
+          <span class="badge"><span class="badge-dot" id="statusDot"></span>Hyper Auto-Training</span>
+          <span class="badge">Live Obstacles</span>
+          <span class="badge">Continuous Episodes</span>
+        </div>
       </div>
-      <button id="demoHard" style="margin-top:8px;background:#f4b860;">Run Hard Demo</button>
-      <p class="tiny" style="margin-top:8px;">You can pause demos anytime and continue manually.</p>
-    </div>
+      <div class="header-right">
+        <div id="autoIndicator" class="auto-indicator stopped">
+          <span class="dot"></span>
+          <span id="autoIndicatorText">Idle</span>
+        </div>
+        <span class="session-id" id="sessionChip"></span>
+      </div>
+    </header>
+
+    <!-- ═══════════════ MAIN ═══════════════ -->
+    <main class="main">
+      <!-- ─── Sidebar ─── -->
+      <aside class="sidebar">
+
+        <!-- Mission Config -->
+        <div class="section">
+          <div class="control-card">
+            <div class="control-card-title">
+              <span class="icon blue">◉</span>
+              Mission Control
+            </div>
+            <div class="field">
+              <label class="field-label">Task</label>
+              <select id="taskName" class="select">
+                <option value="easy_corridor_flight">Easy — Corridor Flight</option>
+                <option value="medium_urban_delivery">Medium — Urban Delivery</option>
+                <option value="hard_adversarial_rescue">Hard — Adversarial Rescue</option>
+              </select>
+            </div>
+            <button id="resetBtn" class="btn btn-primary btn-block">Reset Mission</button>
+          </div>
+        </div>
+
+        <!-- Manual Flight -->
+        <div class="section">
+          <div class="control-card">
+            <div class="control-card-title">
+              <span class="icon purple">✦</span>
+              Manual Flight
+            </div>
+            <div class="field-row cols-3">
+              <div class="field">
+                <label class="field-label">Throttle</label>
+                <input id="throttle" class="input" type="number" min="-1" max="1" step="0.05" value="0.30" />
+              </div>
+              <div class="field">
+                <label class="field-label">Pitch</label>
+                <input id="pitch" class="input" type="number" min="-1" max="1" step="0.05" value="0.0" />
+              </div>
+              <div class="field">
+                <label class="field-label">Roll</label>
+                <input id="roll" class="input" type="number" min="-1" max="1" step="0.05" value="0.0" />
+              </div>
+            </div>
+            <div class="field-row cols-2">
+              <div class="field">
+                <label class="field-label">Yaw Rate</label>
+                <input id="yaw" class="input" type="number" min="-1" max="1" step="0.05" value="0.0" />
+              </div>
+              <div class="field">
+                <label class="field-label">Sensor Mode</label>
+                <select id="sensorMode" class="select">
+                  <option value="vision">Vision</option>
+                  <option value="lidar">LiDAR</option>
+                  <option value="rf">RF</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="btn-group cols-3">
+              <button id="stepBtn" class="btn btn-primary">Step</button>
+              <button id="sensorBtn" class="btn btn-secondary">Sensor</button>
+              <button id="landBtn" class="btn btn-danger">Land</button>
+            </div>
+            <div class="btn-group cols-2">
+              <button id="ackBtn" class="btn btn-secondary">Ack Alerts</button>
+              <button id="submitBtn" class="btn btn-secondary">Submit Report</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Auto Training -->
+        <div class="section">
+          <div class="control-card">
+            <div class="control-card-title">
+              <span class="icon green">⚡</span>
+              Auto Training
+            </div>
+            <div class="field-row cols-2">
+              <div class="field">
+                <label class="field-label">Tick Delay (ms)</label>
+                <input id="tickDelay" class="input" type="number" min="40" max="2000" step="20" value="160" />
+              </div>
+              <div class="field">
+                <label class="field-label">Chaos Level</label>
+                <input id="chaos" class="input" type="number" min="0" max="1" step="0.05" value="0.45" />
+              </div>
+            </div>
+            <div class="btn-group cols-2">
+              <button id="startAutoBtn" class="btn btn-success btn-block">▶ Start Training</button>
+              <button id="stopAutoBtn" class="btn btn-danger btn-block">■ Stop Training</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Waypoint -->
+        <div class="section">
+          <div class="control-card">
+            <div class="control-card-title">
+              <span class="icon orange">◎</span>
+              Waypoint & Demo
+            </div>
+            <div class="field-row cols-3">
+              <div class="field">
+                <label class="field-label">X</label>
+                <input id="tx" class="input" type="number" step="1" placeholder="140" />
+              </div>
+              <div class="field">
+                <label class="field-label">Y</label>
+                <input id="ty" class="input" type="number" step="1" placeholder="140" />
+              </div>
+              <div class="field">
+                <label class="field-label">Z</label>
+                <input id="tz" class="input" type="number" step="1" placeholder="20" />
+              </div>
+            </div>
+            <div class="btn-group cols-2">
+              <button id="targetBtn" class="btn btn-secondary btn-block">Insert Waypoint</button>
+              <button id="demoBtn" class="btn btn-secondary btn-block">20-Step Burst</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Status + Hints -->
+        <div class="section">
+          <div id="statusBar" class="status-bar ok">
+            <span class="status-icon"></span>
+            <span id="alerts">Ready.</span>
+          </div>
+          <p class="hint">
+            <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> nudge controls &nbsp;·&nbsp; <kbd>L</kbd> emergency land
+          </p>
+        </div>
+
+      </aside>
+
+      <!-- ─── Content ─── -->
+      <div class="content">
+        <!-- Arena -->
+        <div class="arena-container">
+          <div class="arena-hud">
+            <div class="arena-hud-item">
+              <span>Task:</span>
+              <span class="value" id="hudTask">—</span>
+            </div>
+            <div class="arena-hud-item">
+              <span>Alt:</span>
+              <span class="value" id="hudAlt">0.0m</span>
+            </div>
+            <div class="arena-hud-item">
+              <span>Step:</span>
+              <span class="value" id="hudStep">0</span>
+            </div>
+          </div>
+          <canvas id="arena" class="arena-canvas" width="960" height="520"></canvas>
+        </div>
+
+        <!-- Metrics -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-label">Battery</span>
+            <span class="metric-value" id="kBattery">—</span>
+            <div class="progress">
+              <div class="progress-fill success" id="barBattery" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Budget</span>
+            <span class="metric-value" id="kBudget">—</span>
+            <div class="progress">
+              <div class="progress-fill" id="barBudget" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Score</span>
+            <span class="metric-value" id="kScore">—</span>
+            <span class="metric-sub info" id="kScoreMeta">live</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Waypoints</span>
+            <span class="metric-value" id="kWay">—</span>
+            <span class="metric-sub" id="kWave">—</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Episodes</span>
+            <span class="metric-value" id="kEpisodes">0</span>
+            <span class="metric-sub success" id="kSuccess">success 0%</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Auto</span>
+            <span class="metric-value" id="kAuto">OFF</span>
+            <span class="metric-sub" id="kTaskCycler">easy</span>
+          </div>
+        </div>
+
+        <!-- JSON Output -->
+        <div class="code-block">
+          <div class="code-block-header">
+            <span class="code-block-title">Response Payload</span>
+          </div>
+          <pre id="json">Waiting for first response...</pre>
+        </div>
+      </div>
+    </main>
   </div>
 
-  <div class="main">
-    <div class="card">
-      <h2>Controls</h2>
-      <label>Task</label>
-      <select id="task">
-        <option value="easy_single_cluster">easy_single_cluster</option>
-        <option value="medium_scam_funnel">medium_scam_funnel</option>
-        <option value="hard_adaptive_campaign">hard_adaptive_campaign</option>
-      </select>
-      <button id="resetBtn">POST /reset</button>
+  <!-- ═══════════════ SCRIPT ═══════════════ -->
+  <script>
+    // ── Session & Constants ──────────────────
+    const sessionId = (window.crypto && window.crypto.randomUUID)
+      ? window.crypto.randomUUID()
+      : `s-${Date.now()}`;
+    const base = "";
+    const TASKS = [
+      "easy_corridor_flight",
+      "medium_urban_delivery",
+      "hard_adversarial_rescue",
+    ];
 
-      <h2 style="margin-top:12px;">Action</h2>
-      <label>action_type</label>
-      <select id="action_type">
-        <option>inspect_node</option>
-        <option>expand_neighbors</option>
-        <option>request_signal</option>
-        <option>label_cluster</option>
-        <option>set_cluster_confidence</option>
-        <option>request_intel_share</option>
-        <option>enforce_node</option>
-        <option>enforce_cluster</option>
-        <option>submit_report</option>
-      </select>
+    // ── State ────────────────────────────────
+    let lastResult = null;
+    let debugData = { world_bounds: { x: 300, y: 300, z: 100 }, nofly_zones: [], obstacles: [] };
+    let flightPath = [];
+    let syntheticObstacles = [];
+    let autoRunning = false;
+    let autoLoopToken = 0;
+    let activeAutoToken = 0;
+    let autoHeartbeat = 0;
+    let taskCycleIdx = 0;
+    let frameId = null;
+    let stepCount = 0;
 
-      <div class="row">
-        <div>
-          <label>node_id</label>
-          <input id="node_id" placeholder="A1" />
-        </div>
-        <div>
-          <label>cluster_id</label>
-          <input id="cluster_id" placeholder="C1" />
-        </div>
-      </div>
+    // ── DOM Helpers ──────────────────────────
+    const el = (id) => document.getElementById(id);
+    el("sessionChip").textContent = sessionId.slice(0, 8);
 
-      <div class="row">
-        <div>
-          <label>signal_type</label>
-          <input id="signal_type" placeholder="device_overlap" />
-        </div>
-        <div>
-          <label>label</label>
-          <input id="label" placeholder="cib" />
-        </div>
-      </div>
+    function setStatus(msg, level = "ok") {
+      el("alerts").textContent = msg;
+      const bar = el("statusBar");
+      bar.className = `status-bar ${level}`;
 
-      <label>depth</label>
-      <input id="depth" type="number" min="1" max="3" value="1" />
-      <label>confidence</label>
-      <input id="confidence" type="number" min="0" max="1" step="0.01" placeholder="0.85" />
-
-      <button id="stepBtn">POST /step</button>
-      <button id="stateBtn" class="btn-muted" style="margin-top:8px;">GET /state</button>
-      <p class="tiny" id="actionHint" style="margin-top:8px;">Tip: click a node in graph to fill node_id.</p>
-    </div>
-
-    <div class="card">
-      <h2>Graph Visualization</h2>
-      <div style="margin-bottom:6px;" class="tiny">
-        <span class="legend-dot" style="background:var(--c1);"></span>C1
-        <span class="legend-dot" style="background:var(--c2);margin-left:10px;"></span>C2
-        <span class="legend-dot" style="background:var(--c3);margin-left:10px;"></span>C3
-        <span class="legend-dot" style="background:var(--c4);margin-left:10px;"></span>C4
-        <span class="legend-dot" style="background:var(--unknown);margin-left:10px;"></span>unknown
-      </div>
-      <div id="graphWrap">
-        <svg id="graph" viewBox="0 0 760 440" preserveAspectRatio="xMidYMid meet"></svg>
-        <div id="nodeTip">Click node to fill form fields</div>
-      </div>
-      <p class="tiny" id="graphStats" style="margin-top:8px;">No episode loaded.</p>
-    </div>
-
-    <div class="card">
-      <h2>Latest Result</h2>
-      <div id="summary" class="meta">No interaction yet.</div>
-      <pre id="output"></pre>
-    </div>
-  </div>
-</div>
-
-<script>
-  const output = document.getElementById('output');
-  const summary = document.getElementById('summary');
-  const graph = document.getElementById('graph');
-  const graphStats = document.getElementById('graphStats');
-  const actionHint = document.getElementById('actionHint');
-  const currentSessionId = (globalThis.crypto && globalThis.crypto.randomUUID)
-    ? globalThis.crypto.randomUUID()
-    : `web-${Date.now()}`;
-
-  let latestObservation = null;
-  const actionFieldGuide = {
-    inspect_node: "Requires: node_id",
-    expand_neighbors: "Requires: node_id. Optional: depth (1..3).",
-    request_signal: "Requires: node_id + signal_type (device_overlap | ip_risk | payment_link_reuse).",
-    label_cluster: "Requires: cluster_id + label (benign | suspicious | cib).",
-    set_cluster_confidence: "Requires: cluster_id + confidence (0..1).",
-    request_intel_share: "Requires: cluster_id to mark intel package shared.",
-    enforce_node: "Requires: node_id (must be discovered).",
-    enforce_cluster: "Requires: cluster_id (use uppercase like C1, C2, C3).",
-    submit_report: "No fields required. Ends episode and computes final score.",
-  };
-
-  function clusterColor(clusterId) {
-    if (clusterId === 'C1') return getComputedStyle(document.documentElement).getPropertyValue('--c1').trim();
-    if (clusterId === 'C2') return getComputedStyle(document.documentElement).getPropertyValue('--c2').trim();
-    if (clusterId === 'C3') return getComputedStyle(document.documentElement).getPropertyValue('--c3').trim();
-    if (clusterId === 'C4') return getComputedStyle(document.documentElement).getPropertyValue('--c4').trim();
-    return getComputedStyle(document.documentElement).getPropertyValue('--unknown').trim();
-  }
-
-  function renderSummary(payload) {
-    if (!payload || !payload.observation) {
-      summary.textContent = 'No observation payload.';
-      return;
-    }
-    const o = payload.observation;
-    const score = (payload.info && payload.info.submission_score != null)
-      ? Number(payload.info.submission_score).toFixed(3)
-      : 'n/a';
-
-    summary.innerHTML =
-      `<span class="pill">task=${o.task_name}</span>` +
-      `<span class="pill">step=${o.step_count}/${o.max_steps}</span>` +
-      `<span class="pill">budget=${o.budget_remaining}</span>` +
-      `<span class="pill">wave=${o.current_wave}/${o.max_waves}</span>` +
-      `<span class="pill">done=${String(payload.done).toLowerCase()}</span>` +
-      `<span class="pill">score=${score}</span>`;
-  }
-
-  function renderGraph(observation) {
-    graph.innerHTML = '';
-    if (!observation) {
-      graphStats.textContent = 'No graph data.';
-      return;
+      const dot = el("statusDot");
+      dot.className = `badge-dot${level === "warn" ? " warn" : level === "bad" ? " danger" : ""}`;
     }
 
-    const nodes = observation.discovered_nodes || [];
-    const edges = observation.discovered_edges || [];
-    const enforced = new Set(observation.enforced_nodes || []);
-    const suspected = observation.suspected_clusters || {};
-
-    const n = nodes.length;
-    if (!n) {
-      graphStats.textContent = 'No discovered nodes yet. Expand or inspect nodes to reveal graph.';
-      return;
+    // ── API ──────────────────────────────────
+    async function api(path, payload = null) {
+      const opt = payload
+        ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+        : {};
+      const res = await fetch(base + path, opt);
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`${res.status} ${body}`);
+      }
+      return await res.json();
     }
 
-    const cx = 380;
-    const cy = 220;
-    const radius = Math.min(160, 60 + n * 8);
-    const pos = {};
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v)));
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-    nodes.forEach((node, i) => {
-      const angle = (2 * Math.PI * i) / n - Math.PI / 2;
-      pos[node.node_id] = {
-        x: cx + radius * Math.cos(angle),
-        y: cy + radius * Math.sin(angle),
-        node,
+    function worldSize() {
+      return {
+        w: Math.max(120, Number(debugData?.world_bounds?.x || 300)),
+        h: Math.max(120, Number(debugData?.world_bounds?.y || 300)),
       };
-    });
+    }
 
-    edges.forEach(([a, b]) => {
-      if (!pos[a] || !pos[b]) return;
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', pos[a].x);
-      line.setAttribute('y1', pos[a].y);
-      line.setAttribute('x2', pos[b].x);
-      line.setAttribute('y2', pos[b].y);
-      const bothEnforced = enforced.has(a) && enforced.has(b);
-      line.setAttribute('stroke', bothEnforced ? '#ef4444' : '#36507b');
-      line.setAttribute('stroke-width', bothEnforced ? '2.6' : '1.4');
-      line.setAttribute('opacity', '0.9');
-      graph.appendChild(line);
-    });
+    // ── Synthetic Obstacles ──────────────────
+    function updateSyntheticObstacles() {
+      const size = worldSize();
+      for (const o of syntheticObstacles) {
+        o.x += o.vx;
+        o.y += o.vy;
+        o.ttl -= 1;
+        if (o.x < 0 || o.x > size.w) o.vx *= -1;
+        if (o.y < 0 || o.y > size.h) o.vy *= -1;
+      }
+      syntheticObstacles = syntheticObstacles.filter((o) => o.ttl > 0);
 
-    nodes.forEach((node) => {
-      const p = pos[node.node_id];
+      const chaos = clamp(el("chaos").value || 0.45, 0, 1);
+      const targetCount = 3 + Math.floor(chaos * 10);
+      while (syntheticObstacles.length < targetCount) {
+        syntheticObstacles.push({
+          x: Math.random() * size.w,
+          y: Math.random() * size.h,
+          r: 4 + Math.random() * (8 + chaos * 10),
+          vx: (Math.random() - 0.5) * (1.6 + chaos * 2.2),
+          vy: (Math.random() - 0.5) * (1.6 + chaos * 2.2),
+          ttl: 160 + Math.floor(Math.random() * 240),
+        });
+      }
+    }
 
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.style.cursor = 'pointer';
+    // ── Canvas Draw ──────────────────────────
+    function draw() {
+      const c = el("arena");
+      const g = c.getContext("2d");
+      const W = c.width;
+      const H = c.height;
+      g.clearRect(0, 0, W, H);
 
-      const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      ring.setAttribute('cx', p.x);
-      ring.setAttribute('cy', p.y);
-      ring.setAttribute('r', 16);
-      ring.setAttribute('fill', clusterColor(node.cluster_id));
-      ring.setAttribute('stroke', enforced.has(node.node_id) ? '#22c55e' : '#0a0f1a');
-      ring.setAttribute('stroke-width', enforced.has(node.node_id) ? '3.2' : '1.5');
-      g.appendChild(ring);
+      const size = worldSize();
+      const sx = W / size.w;
+      const sy = H / size.h;
 
-      const clusterLabel = (suspected[node.cluster_id] || '').toLowerCase();
-      if (clusterLabel === 'cib' || clusterLabel === 'suspicious') {
-        const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        halo.setAttribute('cx', p.x);
-        halo.setAttribute('cy', p.y);
-        halo.setAttribute('r', 21);
-        halo.setAttribute('fill', 'none');
-        halo.setAttribute('stroke', '#fbbf24');
-        halo.setAttribute('stroke-width', '2');
-        halo.setAttribute('stroke-dasharray', '4 3');
-        g.appendChild(halo);
+      // Background
+      g.fillStyle = "#050505";
+      g.fillRect(0, 0, W, H);
+
+      // Grid
+      g.strokeStyle = "rgba(255,255,255,0.03)";
+      g.lineWidth = 1;
+      const gridStep = Math.max(20, Math.floor(size.w / 15));
+      for (let x = 0; x <= size.w; x += gridStep) {
+        g.beginPath();
+        g.moveTo(x * sx, 0);
+        g.lineTo(x * sx, H);
+        g.stroke();
+      }
+      for (let y = 0; y <= size.h; y += gridStep) {
+        g.beginPath();
+        g.moveTo(0, y * sy);
+        g.lineTo(W, y * sy);
+        g.stroke();
       }
 
-      const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      txt.setAttribute('x', p.x);
-      txt.setAttribute('y', p.y + 4);
-      txt.setAttribute('text-anchor', 'middle');
-      txt.setAttribute('font-size', '10');
-      txt.setAttribute('font-weight', '700');
-      txt.setAttribute('fill', '#0b1322');
-      txt.textContent = node.node_id;
-      g.appendChild(txt);
+      // No-fly zones
+      for (const z of debugData.nofly_zones || []) {
+        const cx = z.center_x * sx;
+        const cy = z.center_y * sy;
+        const r = z.radius * sx;
 
-      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      label.setAttribute('x', p.x);
-      label.setAttribute('y', p.y + 30);
-      label.setAttribute('text-anchor', 'middle');
-      label.setAttribute('font-size', '10');
-      label.setAttribute('fill', '#b6cae8');
-      label.textContent = node.entity_type;
-      g.appendChild(label);
+        // Glow
+        const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r * 1.5);
+        grad.addColorStop(0, "rgba(255, 69, 58, 0.12)");
+        grad.addColorStop(1, "transparent");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, r * 1.5, 0, Math.PI * 2);
+        g.fill();
 
-      g.addEventListener('click', () => {
-        document.getElementById('node_id').value = node.node_id;
-        document.getElementById('cluster_id').value = node.cluster_id;
-        actionHint.textContent = `Selected ${node.node_id} (${node.entity_type}) in ${node.cluster_id}. node_id and cluster_id auto-filled.`;
-      });
+        g.fillStyle = "rgba(255, 69, 58, 0.08)";
+        g.strokeStyle = "rgba(255, 69, 58, 0.4)";
+        g.lineWidth = 1.5;
+        g.setLineDash([4, 4]);
+        g.beginPath();
+        g.arc(cx, cy, r, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.setLineDash([]);
+      }
 
-      graph.appendChild(g);
-    });
+      // Server obstacles
+      for (const o of debugData.obstacles || []) {
+        const cx = o.x * sx;
+        const cy = o.y * sy;
+        const r = o.radius * sx;
 
-    const clusterCounts = nodes.reduce((acc, n) => {
-      acc[n.cluster_id] = (acc[n.cluster_id] || 0) + 1;
-      return acc;
-    }, {});
+        g.fillStyle = "rgba(255, 159, 10, 0.15)";
+        g.strokeStyle = "rgba(255, 159, 10, 0.5)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(cx, cy, r, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
 
-    graphStats.textContent = `Nodes: ${nodes.length} | Edges: ${edges.length} | Enforced nodes: ${(observation.enforced_nodes || []).length} | Cluster spread: ${JSON.stringify(clusterCounts)}`;
-  }
+      // Synthetic obstacles
+      for (const so of syntheticObstacles) {
+        const cx = so.x * sx;
+        const cy = so.y * sy;
+        const r = so.r * sx;
 
-  function render(payload) {
-    output.textContent = JSON.stringify(payload, null, 2);
-    renderSummary(payload);
-    if (payload && payload.observation) {
-      latestObservation = payload.observation;
-      renderGraph(latestObservation);
+        // Outer glow
+        const grad = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 1.3);
+        grad.addColorStop(0, "rgba(100, 210, 255, 0.15)");
+        grad.addColorStop(1, "transparent");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, r * 1.3, 0, Math.PI * 2);
+        g.fill();
+
+        g.fillStyle = "rgba(100, 210, 255, 0.08)";
+        g.strokeStyle = "rgba(100, 210, 255, 0.4)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(cx, cy, r, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+
+      // Active waypoint
+      if (lastResult?.observation?.active_waypoint) {
+        const wp = lastResult.observation.active_waypoint;
+        const cx = wp.x * sx;
+        const cy = wp.y * sy;
+        const r = wp.radius * sx;
+
+        // Pulsing ring
+        const pulseScale = 1 + 0.15 * Math.sin(Date.now() / 400);
+
+        const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r * 2);
+        grad.addColorStop(0, "rgba(48, 209, 88, 0.15)");
+        grad.addColorStop(1, "transparent");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, r * 2, 0, Math.PI * 2);
+        g.fill();
+
+        g.strokeStyle = "rgba(48, 209, 88, 0.6)";
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(cx, cy, r * pulseScale, 0, Math.PI * 2);
+        g.stroke();
+
+        g.fillStyle = "rgba(48, 209, 88, 0.25)";
+        g.beginPath();
+        g.arc(cx, cy, r * 0.4, 0, Math.PI * 2);
+        g.fill();
+
+        // Crosshair
+        g.strokeStyle = "rgba(48, 209, 88, 0.3)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(cx - r * 1.2, cy);
+        g.lineTo(cx + r * 1.2, cy);
+        g.moveTo(cx, cy - r * 1.2);
+        g.lineTo(cx, cy + r * 1.2);
+        g.stroke();
+      }
+
+      // Flight path
+      if (flightPath.length > 1) {
+        g.lineWidth = 1.5;
+        g.lineCap = "round";
+        g.lineJoin = "round";
+
+        // Draw with fading trail
+        const len = flightPath.length;
+        for (let i = 1; i < len; i++) {
+          const alpha = 0.1 + 0.7 * (i / len);
+          g.strokeStyle = `rgba(10, 132, 255, ${alpha})`;
+          g.beginPath();
+          g.moveTo(flightPath[i - 1].x * sx, flightPath[i - 1].y * sy);
+          g.lineTo(flightPath[i].x * sx, flightPath[i].y * sy);
+          g.stroke();
+        }
+
+        g.lineWidth = 1;
+      }
+
+      // Drone
+      if (lastResult?.observation?.position) {
+        const p = lastResult.observation.position;
+        const dx = p.x * sx;
+        const dy = p.y * sy;
+        const isCollision = lastResult.observation.collision;
+
+        // Outer glow
+        const glowColor = isCollision
+          ? "rgba(255, 69, 58, 0.3)"
+          : "rgba(245, 245, 247, 0.2)";
+        const grad = g.createRadialGradient(dx, dy, 0, dx, dy, 24);
+        grad.addColorStop(0, glowColor);
+        grad.addColorStop(1, "transparent");
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(dx, dy, 24, 0, Math.PI * 2);
+        g.fill();
+
+        // Drone body
+        g.fillStyle = isCollision ? "#ff453a" : "#f5f5f7";
+        g.shadowColor = isCollision ? "#ff453a" : "#0a84ff";
+        g.shadowBlur = 12;
+        g.beginPath();
+        g.arc(dx, dy, 5, 0, Math.PI * 2);
+        g.fill();
+        g.shadowBlur = 0;
+
+        // Outer ring
+        g.strokeStyle = isCollision
+          ? "rgba(255, 69, 58, 0.6)"
+          : "rgba(245, 245, 247, 0.3)";
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(dx, dy, 9, 0, Math.PI * 2);
+        g.stroke();
+
+        // Altitude label
+        g.font = "500 10px 'Inter', sans-serif";
+        g.fillStyle = "rgba(245, 245, 247, 0.7)";
+        g.fillText(`${p.z.toFixed(1)}m`, dx + 14, dy - 10);
+
+        // Update HUD
+        el("hudAlt").textContent = `${p.z.toFixed(1)}m`;
+      } else {
+        // No mission
+        g.font = "500 14px 'Inter', sans-serif";
+        g.fillStyle = "rgba(161, 161, 166, 0.5)";
+        g.textAlign = "center";
+        g.fillText("Reset mission to begin", W / 2, H / 2);
+        g.textAlign = "start";
+      }
     }
-  }
 
-  function withSession(path) {
-    if (path.startsWith('/step') || path.startsWith('/state')) {
-      const joiner = path.includes('?') ? '&' : '?';
-      return `${path}${joiner}session_id=${encodeURIComponent(currentSessionId)}`;
+    function pumpFrame() {
+      updateSyntheticObstacles();
+      draw();
+      frameId = requestAnimationFrame(pumpFrame);
     }
-    return path;
-  }
 
-  async function api(path, method, body) {
-    const payload = (path === '/reset')
-      ? { ...(body || {}), session_id: currentSessionId }
-      : body;
-    const res = await fetch(withSession(path), {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: payload ? JSON.stringify(payload) : undefined
-    });
-    const data = await res.json();
-    render(data);
-    return data;
-  }
+    // ── Stats ────────────────────────────────
+    function applyStats(result) {
+      if (!result?.observation) return;
+      const obs = result.observation;
+      const score = Number(result.info?.submission_score || 0);
+      stepCount++;
 
-  function readActionPayload() {
-    return {
-      action_type: document.getElementById('action_type').value,
-      node_id: document.getElementById('node_id').value || null,
-      cluster_id: document.getElementById('cluster_id').value || null,
-      signal_type: document.getElementById('signal_type').value || null,
-      label: document.getElementById('label').value || null,
-      depth: Number(document.getElementById('depth').value || 1),
-      confidence: (() => {
-        const raw = document.getElementById('confidence').value;
-        return raw === '' ? null : Number(raw);
-      })()
+      el("kBattery").textContent = obs.battery_remaining.toFixed(1);
+      el("kBudget").textContent = `${obs.budget_remaining}`;
+      el("kScore").textContent = score.toFixed(3);
+      el("kWay").textContent = `${obs.waypoints_reached}/${obs.waypoints_reached + obs.waypoints_remaining}`;
+      el("kWave").textContent = `wave ${obs.current_wave}/${obs.max_waves}`;
+
+      const ts = result.info?.training_stats || obs.training_stats || null;
+      if (ts) {
+        el("kEpisodes").textContent = `${ts.episodes_completed}`;
+        const rate = (100 * Number(ts.success_rate || 0)).toFixed(0);
+        el("kSuccess").textContent = `success ${rate}%`;
+        el("kSuccess").className = `metric-sub ${Number(rate) > 50 ? "success" : Number(rate) > 20 ? "warning" : "danger"}`;
+      }
+
+      // Battery bar
+      const batteryPct = clamp((obs.battery_remaining / obs.battery_capacity) * 100, 0, 100);
+      el("barBattery").style.width = `${batteryPct}%`;
+      el("barBattery").className = `progress-fill ${batteryPct > 50 ? "success" : batteryPct > 20 ? "warning" : "danger"}`;
+
+      // Budget bar
+      el("barBudget").style.width = `${clamp((obs.budget_remaining / Math.max(obs.max_steps || 1, 1)) * 100, 0, 100)}%`;
+
+      el("kScoreMeta").textContent = result.done ? "final" : "live";
+      el("kScoreMeta").className = `metric-sub ${result.done ? "warning" : "info"}`;
+
+      el("kAuto").textContent = autoRunning ? "RUN" : "OFF";
+      el("kTaskCycler").textContent = obs.task_name;
+
+      // HUD
+      el("hudTask").textContent = obs.task_name?.replace(/_/g, " ") || "—";
+      el("hudStep").textContent = stepCount;
+
+      // Auto indicator
+      const ai = el("autoIndicator");
+      const ait = el("autoIndicatorText");
+      if (autoRunning) {
+        ai.className = "auto-indicator running";
+        ait.textContent = "Training";
+      } else {
+        ai.className = "auto-indicator stopped";
+        ait.textContent = "Idle";
+      }
+
+      // Alerts
+      const alerts = [];
+      if (obs.alerts?.length) alerts.push(...obs.alerts);
+      if (obs.last_action_error) alerts.push(`action: ${obs.last_action_error}`);
+      if (alerts.length === 0) {
+        setStatus(
+          autoRunning ? "Auto training in progress." : "Mission active.",
+          obs.in_nofly_zone ? "warn" : "ok"
+        );
+      } else {
+        setStatus(
+          alerts.join(" · "),
+          obs.collision ? "bad" : obs.in_nofly_zone ? "warn" : "ok"
+        );
+      }
+
+      el("json").textContent = JSON.stringify(
+        {
+          ...result,
+          observation: {
+            ...obs,
+            debug: debugData,
+            synthetic_obstacles: syntheticObstacles.length,
+          },
+        },
+        null,
+        2
+      );
+    }
+
+    function updateFromResult(result) {
+      lastResult = result;
+      if (result.info?.debug) debugData = result.info.debug;
+      if (result.observation?.position) {
+        flightPath.push({
+          x: result.observation.position.x,
+          y: result.observation.position.y,
+        });
+        if (flightPath.length > 900) flightPath.shift();
+      }
+      applyStats(result);
+    }
+
+    // ── Core API calls ───────────────────────
+    async function step(payload) {
+      const out = await api(
+        `/step?session_id=${encodeURIComponent(sessionId)}`,
+        payload
+      );
+      updateFromResult(out);
+      return out;
+    }
+
+    async function resetMission(taskName = null) {
+      const payload = {
+        task_name: taskName || el("taskName").value,
+        session_id: sessionId,
+      };
+      const out = await api("/reset", payload);
+      flightPath = [];
+      stepCount = 0;
+      if (out.info?.debug) debugData = out.info.debug;
+      updateFromResult(out);
+      setStatus("Mission reset complete.", "ok");
+      return out;
+    }
+
+    // ── Autopilot ────────────────────────────
+    function nearestSyntheticDelta(obs) {
+      if (!obs?.position || syntheticObstacles.length === 0)
+        return { dx: 0, dy: 0, d: 999 };
+      let best = { dx: 0, dy: 0, d: 999 };
+      for (const o of syntheticObstacles) {
+        const dx = o.x - obs.position.x;
+        const dy = o.y - obs.position.y;
+        const d = Math.hypot(dx, dy) - o.r;
+        if (d < best.d) best = { dx, dy, d };
+      }
+      return best;
+    }
+
+    function autopilotAction(obs) {
+      if (!obs)
+        return {
+          action_type: "direct_control",
+          throttle: 0.25,
+          pitch: 0,
+          roll: 0,
+          yaw_rate: 0,
+        };
+
+      const req = (obs.pending_objectives || []).find(
+        (o) => typeof o === "string" && o.toLowerCase().includes("required sensor mode")
+      );
+      if (typeof req === "string") {
+        const parts = req.split(":");
+        const rhs = parts.length > 1 ? parts.slice(1).join(":") : "";
+        const mode = rhs.trim().replace(".", "").toLowerCase();
+        if (mode === "vision" || mode === "lidar" || mode === "rf") {
+          if (obs.sensor_mode !== mode) {
+            return { action_type: "set_sensor_mode", sensor_mode: mode };
+          }
+        }
+      }
+
+      if (obs.alerts?.length > 0 && Math.random() < 0.12) {
+        return { action_type: "ack_alert" };
+      }
+
+      if (!obs.active_waypoint) {
+        return { action_type: "submit_report" };
+      }
+
+      const wp = obs.active_waypoint;
+      const dx = wp.x - obs.position.x;
+      const dy = wp.y - obs.position.y;
+      const dz = wp.z - obs.position.z;
+
+      let pitch = clamp(dx / 52, -0.65, 0.65);
+      let roll = clamp(dy / 52, -0.65, 0.65);
+      let throttle = clamp(0.24 + dz / 28, -0.45, 0.88);
+      let yaw = 0.04;
+
+      const near = nearestSyntheticDelta(obs);
+      const chaos = clamp(el("chaos").value || 0.45, 0, 1);
+      if (near.d < 16) {
+        const push =
+          clamp((16 - near.d) / 16, 0, 1) * (0.45 + chaos * 0.35);
+        pitch -= Math.sign(near.dx) * push;
+        roll -= Math.sign(near.dy) * push;
+      }
+
+      if (obs.obstacle_distance_min < 12) {
+        roll = roll >= 0 ? -0.72 : 0.72;
+        pitch *= 0.45;
+      }
+      if (obs.in_nofly_zone || obs.nofly_distance_min < 6) {
+        roll = roll >= 0 ? -0.78 : 0.78;
+        pitch *= 0.35;
+      }
+      if (obs.battery_remaining < 16 && obs.waypoints_remaining > 0) {
+        throttle = clamp(throttle - 0.1, -0.35, 0.62);
+      }
+      if (obs.battery_remaining < 8 && obs.waypoints_remaining === 0) {
+        return { action_type: "submit_report" };
+      }
+
+      return {
+        action_type: "direct_control",
+        throttle: clamp(throttle, -1, 1),
+        pitch: clamp(pitch, -1, 1),
+        roll: clamp(roll, -1, 1),
+        yaw_rate: clamp(yaw, -1, 1),
+      };
+    }
+
+    // ── Auto Training Loop ───────────────────
+    async function runAutoLoop() {
+      const token = ++autoLoopToken;
+      activeAutoToken = token;
+      autoHeartbeat = Date.now();
+      autoRunning = true;
+      el("startAutoBtn").disabled = true;
+      el("stopAutoBtn").disabled = false;
+      el("kAuto").textContent = "RUN";
+      setStatus("Auto training started.", "ok");
+
+      while (autoRunning && token === autoLoopToken) {
+        try {
+          if (token !== activeAutoToken) break;
+          autoHeartbeat = Date.now();
+          const delay = clamp(el("tickDelay").value || 160, 40, 2000);
+
+          if (!lastResult) {
+            const task = TASKS[taskCycleIdx % TASKS.length];
+            el("taskName").value = task;
+            await resetMission(task);
+          } else if (lastResult.done) {
+            taskCycleIdx += 1;
+            const task = TASKS[taskCycleIdx % TASKS.length];
+            el("taskName").value = task;
+            await resetMission(task);
+          } else {
+            const action = autopilotAction(lastResult.observation);
+            await step(action);
+          }
+
+          await sleep(delay);
+        } catch (err) {
+          setStatus(`Auto loop error: ${err.message}`, "bad");
+          autoRunning = false;
+          break;
+        }
+      }
+
+      if (token === activeAutoToken) {
+        activeAutoToken = 0;
+        autoRunning = false;
+        el("kAuto").textContent = "OFF";
+        el("startAutoBtn").disabled = false;
+        el("stopAutoBtn").disabled = true;
+        setStatus("Auto training stopped.", "warn");
+      }
+    }
+
+    function stopAutoLoop() {
+      autoRunning = false;
+      autoLoopToken += 1;
+      activeAutoToken = 0;
+      autoHeartbeat = 0;
+      el("kAuto").textContent = "OFF";
+      el("startAutoBtn").disabled = false;
+      el("stopAutoBtn").disabled = true;
+      setStatus("Auto training stopped.", "warn");
+    }
+
+    function hardResetAutoState() {
+      autoRunning = false;
+      autoLoopToken += 1;
+      activeAutoToken = 0;
+      autoHeartbeat = 0;
+      el("kAuto").textContent = "OFF";
+      el("startAutoBtn").disabled = false;
+      el("stopAutoBtn").disabled = true;
+    }
+
+    // ── Button Wiring ────────────────────────
+    el("resetBtn").onclick = async () => {
+      try {
+        await resetMission();
+      } catch (err) {
+        setStatus(`Reset failed: ${err.message}`, "bad");
+      }
     };
-  }
 
-  function updateActionHintFromType() {
-    const actionType = document.getElementById('action_type').value;
-    const base = actionFieldGuide[actionType] || "Fill fields as needed.";
-    actionHint.textContent = `Action help: ${base}`;
-  }
+    el("stepBtn").onclick = async () => {
+      try {
+        await step({
+          action_type: "direct_control",
+          throttle: clamp(el("throttle").value, -1, 1),
+          pitch: clamp(el("pitch").value, -1, 1),
+          roll: clamp(el("roll").value, -1, 1),
+          yaw_rate: clamp(el("yaw").value, -1, 1),
+        });
+      } catch (err) {
+        setStatus(`Step failed: ${err.message}`, "bad");
+      }
+    };
 
-  async function runPlan(task, actions) {
-    document.getElementById('task').value = task;
-    let out = await api('/reset', 'POST', { task_name: task });
-    for (const action of actions) {
-      if (out.done) break;
-      await new Promise(r => setTimeout(r, 250));
-      out = await api('/step', 'POST', action);
+    el("sensorBtn").onclick = async () => {
+      try {
+        await step({
+          action_type: "set_sensor_mode",
+          sensor_mode: el("sensorMode").value,
+        });
+      } catch (err) {
+        setStatus(`Sensor change failed: ${err.message}`, "bad");
+      }
+    };
+
+    el("landBtn").onclick = async () => {
+      try {
+        await step({ action_type: "emergency_land" });
+      } catch (err) {
+        setStatus(`Emergency land failed: ${err.message}`, "bad");
+      }
+    };
+
+    el("ackBtn").onclick = async () => {
+      try {
+        await step({ action_type: "ack_alert" });
+      } catch (err) {
+        setStatus(`Ack failed: ${err.message}`, "bad");
+      }
+    };
+
+    el("submitBtn").onclick = async () => {
+      try {
+        await step({ action_type: "submit_report" });
+      } catch (err) {
+        setStatus(`Submit failed: ${err.message}`, "bad");
+      }
+    };
+
+    el("targetBtn").onclick = async () => {
+      try {
+        await step({
+          action_type: "set_waypoint_target",
+          target_x: Number(el("tx").value || 140),
+          target_y: Number(el("ty").value || 140),
+          target_z: Number(el("tz").value || 20),
+        });
+      } catch (err) {
+        setStatus(`Insert waypoint failed: ${err.message}`, "bad");
+      }
+    };
+
+    el("demoBtn").onclick = async () => {
+      try {
+        if (!lastResult) await resetMission();
+        for (let i = 0; i < 20; i++) {
+          if (!lastResult || lastResult.done) break;
+          await step(autopilotAction(lastResult.observation));
+        }
+      } catch (err) {
+        setStatus(`Demo failed: ${err.message}`, "bad");
+      }
+    };
+
+    el("startAutoBtn").onclick = async () => {
+      hardResetAutoState();
+      await sleep(30);
+      if (!lastResult || lastResult.done) {
+        try {
+          await resetMission();
+        } catch (err) {
+          setStatus(`Auto start reset failed: ${err.message}`, "bad");
+          return;
+        }
+      }
+      runAutoLoop();
+    };
+
+    el("stopAutoBtn").onclick = () => stopAutoLoop();
+
+    // ── Keyboard ─────────────────────────────
+    document.addEventListener("keydown", async (e) => {
+      // Don't capture when typing in inputs
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+      if (!lastResult || lastResult.done) return;
+
+      let cmd = null;
+      if (e.key === "ArrowUp")
+        cmd = {
+          action_type: "direct_control",
+          throttle: 0.35,
+          pitch: 0.2,
+          roll: 0.0,
+          yaw_rate: 0.0,
+        };
+      if (e.key === "ArrowDown")
+        cmd = {
+          action_type: "direct_control",
+          throttle: -0.2,
+          pitch: -0.2,
+          roll: 0.0,
+          yaw_rate: 0.0,
+        };
+      if (e.key === "ArrowLeft")
+        cmd = {
+          action_type: "direct_control",
+          throttle: 0.1,
+          pitch: 0.0,
+          roll: -0.28,
+          yaw_rate: -0.08,
+        };
+      if (e.key === "ArrowRight")
+        cmd = {
+          action_type: "direct_control",
+          throttle: 0.1,
+          pitch: 0.0,
+          roll: 0.28,
+          yaw_rate: 0.08,
+        };
+      if (e.key.toLowerCase() === "l")
+        cmd = { action_type: "emergency_land" };
+      if (!cmd) return;
+      e.preventDefault();
+      try {
+        await step(cmd);
+      } catch (err) {
+        setStatus(`Keyboard step failed: ${err.message}`, "bad");
+      }
+    });
+
+    // ── Canvas resize ────────────────────────
+    function resizeCanvas() {
+      const c = el("arena");
+      const container = c.parentElement;
+      const rect = container.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      c.width = rect.width * dpr;
+      c.height = c.clientHeight * dpr;
+      c.getContext("2d").scale(dpr, dpr);
     }
-  }
 
-  document.getElementById('resetBtn').onclick = async () => {
-    const task = document.getElementById('task').value;
-    await api('/reset', 'POST', { task_name: task });
-  };
+    // ── Boot ─────────────────────────────────
+    window.addEventListener("resize", resizeCanvas);
+    // Initial resize after a brief delay to allow layout
+    setTimeout(resizeCanvas, 50);
 
-  document.getElementById('stepBtn').onclick = async () => {
-    const payload = readActionPayload();
-    await api('/step', 'POST', payload);
-  };
+    if (!frameId) frameId = requestAnimationFrame(pumpFrame);
+    el("stopAutoBtn").disabled = true;
 
-  document.getElementById('stateBtn').onclick = async () => {
-    const data = await api('/state', 'GET');
-    output.textContent = JSON.stringify(data, null, 2);
-  };
+    // Safety watchdog
+    setInterval(() => {
+      if (!autoRunning) return;
+      if (!autoHeartbeat) return;
+      const staleMs = Date.now() - autoHeartbeat;
+      if (staleMs > 6000) {
+        hardResetAutoState();
+        setStatus(
+          "Auto loop recovered from stale state. Press Start again.",
+          "warn"
+        );
+      }
+    }, 1500);
 
-  document.getElementById('action_type').onchange = updateActionHintFromType;
-
-  document.getElementById('demoEasy').onclick = async () => {
-    await runPlan('easy_single_cluster', [
-      { action_type: 'expand_neighbors', node_id: 'A1', depth: 2 },
-      { action_type: 'set_cluster_confidence', cluster_id: 'C1', confidence: 0.88 },
-      { action_type: 'request_intel_share', cluster_id: 'C1' },
-      { action_type: 'enforce_cluster', cluster_id: 'C1' },
-      { action_type: 'submit_report' }
-    ]);
-  };
-
-  document.getElementById('demoMedium').onclick = async () => {
-    await runPlan('medium_scam_funnel', [
-      { action_type: 'expand_neighbors', node_id: 'A1', depth: 2 },
-      { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
-      { action_type: 'set_cluster_confidence', cluster_id: 'C1', confidence: 0.86 },
-      { action_type: 'set_cluster_confidence', cluster_id: 'C3', confidence: 0.84 },
-      { action_type: 'request_intel_share', cluster_id: 'C1' },
-      { action_type: 'request_intel_share', cluster_id: 'C3' },
-      { action_type: 'enforce_cluster', cluster_id: 'C1' },
-      { action_type: 'enforce_cluster', cluster_id: 'C3' },
-      { action_type: 'submit_report' }
-    ]);
-  };
-
-  document.getElementById('demoHard').onclick = async () => {
-    await runPlan('hard_adaptive_campaign', [
-      { action_type: 'expand_neighbors', node_id: 'A2', depth: 3 },
-      { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
-      { action_type: 'request_signal', node_id: 'D3', signal_type: 'ip_risk' },
-      { action_type: 'request_signal', node_id: 'W2', signal_type: 'payment_link_reuse' },
-      { action_type: 'set_cluster_confidence', cluster_id: 'C1', confidence: 0.86 },
-      { action_type: 'set_cluster_confidence', cluster_id: 'C3', confidence: 0.85 },
-      { action_type: 'request_intel_share', cluster_id: 'C1' },
-      { action_type: 'request_intel_share', cluster_id: 'C3' },
-      { action_type: 'enforce_cluster', cluster_id: 'C1' },
-      { action_type: 'enforce_cluster', cluster_id: 'C3' },
-      { action_type: 'expand_neighbors', node_id: 'A4', depth: 2 },
-      { action_type: 'set_cluster_confidence', cluster_id: 'C4', confidence: 0.84 },
-      { action_type: 'request_intel_share', cluster_id: 'C4' },
-      { action_type: 'enforce_cluster', cluster_id: 'C4' },
-      { action_type: 'submit_report' }
-    ]);
-  };
-
-  updateActionHintFromType();
-  api('/reset', 'POST', { task_name: 'easy_single_cluster' });
-</script>
+    resetMission().catch((err) =>
+      setStatus(`Initial reset failed: ${err.message}`, "bad")
+    );
+  </script>
 </body>
+
 </html>

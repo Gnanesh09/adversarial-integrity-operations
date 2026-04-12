@@ -1,200 +1,107 @@
 ---
-title: adversarial-integrity-ops-openenv
-emoji: "🛡️"
-colorFrom: red
+title: meta-drone-rl-openenv
+emoji: "🚁"
+colorFrom: cyan
 colorTo: blue
 sdk: docker
 app_port: 7860
 pinned: false
 ---
 
-# Adversarial Integrity Operations Env
+# Meta OpenEnv Drone RL (v3)
 
-An OpenEnv benchmark for trust-and-safety operations: discover, investigate, and contain coordinated malicious infrastructure while preserving precision and operating within budget.
+A production-grade OpenEnv environment for autonomous drone mission control with realistic 3D flight mechanics.
 
-## What This Environment Tests
+## What It Simulates
 
-Agents must:
+- 3D flight physics (position/velocity/orientation updates per step)
+- Battery + budget constraints
+- Obstacle avoidance and no-fly-zone compliance
+- Sensor-mode strategy (`vision`, `lidar`, `rf`)
+- Adaptive hard mode with GPS spoofing and mission wave expansion
+- Mission-report submission and deterministic scoring
 
-- Explore a graph of `account/page/group/domain/wallet` entities.
-- Request threat signals (`device_overlap`, `ip_risk`, `payment_link_reuse`).
-- Set cluster confidence and request required intel-sharing.
-- Enforce malicious nodes/clusters while minimizing benign collateral.
-- Submit a final incident report to end the episode.
+## Endpoints
 
-This is a sequential decision problem with explicit tradeoffs between coverage, precision, and efficiency.
-
-## API
-
-Core endpoints:
-
+- `GET /` -> game-style web UI
+- `GET /web` -> same as `/`
+- `GET /health`
 - `POST /reset`
 - `POST /step`
 - `GET /state`
-- `GET /health`
-
-Additional endpoints:
-
-- `GET /web` interactive UI
-- `GET /docs` OpenAPI docs
-
-### Session Isolation
-
-The server supports independent sessions, so concurrent evaluators do not share state.
-
-- Create or reuse session via `POST /reset` with optional `session_id`.
-- Use same session in `POST /step` and `GET /state` with:
-  - query param: `?session_id=...`, or
-  - header: `X-Session-Id: ...`
-
-If omitted, session defaults to `default`.
 
 ## Tasks
 
-1. `easy_single_cluster`
-- Contain malicious cluster `C1`.
-- Avoid benign cluster `C2`.
-- Budget `20`, max steps `10`.
+1. `easy_corridor_flight`
+- Basic corridor navigation and waypoint completion.
 
-2. `medium_scam_funnel`
-- Contain clusters `C1` and `C3`.
-- Share intel for both clusters.
-- Budget `24`, max steps `14`.
+2. `medium_urban_delivery`
+- Denser obstacles, stronger wind, tighter no-fly margins.
 
-3. `hard_adaptive_campaign`
-- Contain `C1` and `C3`, then adaptive second wave `C4`.
-- Budget `32`, max steps `20`.
+3. `hard_adversarial_rescue`
+- Adaptive mission wave and GPS spoofing disturbance under strict safety constraints.
 
-## Actions
+## Action Space
 
-Supported `action_type` values:
+`DroneAction.action_type`:
 
-- `inspect_node`
-- `expand_neighbors`
-- `request_signal`
-- `label_cluster`
-- `set_cluster_confidence`
-- `request_intel_share`
-- `enforce_node`
-- `enforce_cluster`
+- `direct_control` (`throttle`, `pitch`, `roll`, `yaw_rate`)
+- `set_sensor_mode` (`sensor_mode`)
+- `set_waypoint_target` (`target_x`, `target_y`, `target_z`)
+- `ack_alert`
+- `emergency_land`
 - `submit_report`
 
-### Enforcement Guardrails
+## Scoring (0.0 to 1.0)
 
-`enforce_cluster` requires:
+Deterministic weighted metrics include:
 
-- known `cluster_id`
-- at least one discovered node in that cluster
-- confidence set via `set_cluster_confidence`
-- confidence above task threshold
-- intel share requested for required target clusters
+- waypoint coverage
+- mission success
+- safe landing quality
+- safety (collision + no-fly penalties)
+- energy and budget efficiency
+- flight stability
+- report quality
+- required sensor-mode compliance
+- adaptive-wave completion
 
-These guardrails prevent shortcut policies and enforce evidence-driven actions.
+## Baseline Inference
 
-## Scoring
+`inference.py` uses:
 
-The deterministic grader outputs `submission_score` in `[0.0, 1.0]` using weighted metrics:
+- `API_BASE_URL`
+- `MODEL_NAME`
+- `HF_TOKEN` (or `OPENAI_API_KEY` fallback)
+- optional `LOCAL_IMAGE_NAME`
 
-- discovered coverage
-- precision
-- cluster containment
-- efficiency
-- report submission
-- intel-sharing coverage
-- confidence quality
-- wave completion (hard task)
-
-The score is available in `step(...).info.submission_score`.
-
-## Quick Start
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-uvicorn server.app:app --host 0.0.0.0 --port 7860
-```
-
-Health check:
-
-```bash
-curl http://localhost:7860/health
-```
-
-Reset:
-
-```bash
-curl -X POST http://localhost:7860/reset \
-  -H "Content-Type: application/json" \
-  -d '{"task_name":"easy_single_cluster","session_id":"demo-1"}'
-```
-
-Step:
-
-```bash
-curl -X POST "http://localhost:7860/step?session_id=demo-1" \
-  -H "Content-Type: application/json" \
-  -d '{"action_type":"expand_neighbors","node_id":"A1","depth":2}'
-```
-
-State:
-
-```bash
-curl "http://localhost:7860/state?session_id=demo-1"
-```
-
-UI:
-
-```bash
-xdg-open http://localhost:7860/web
-```
-
-## Docker
-
-```bash
-docker build -t adversarial-integrity-openenv:latest .
-docker run --rm -p 7860:7860 adversarial-integrity-openenv:latest
-```
-
-## Project Structure
-
-```text
-.
-├── client.py
-├── models.py
-├── tasks.py
-├── graders.py
-├── task_graders.py
-├── inference.py
-├── openenv.yaml
-├── server/
-│   ├── app.py
-│   ├── environment.py
-│   └── main.py
-└── static/
-    └── index.html
-```
-
-## Inference Baseline
-
-`inference.py` provides a baseline evaluation loop and emits required logs:
+Logs are emitted in required format:
 
 - `[START]`
 - `[STEP]`
 - `[END]`
 
-Environment variables used:
+## Local Run
 
-- `API_BASE_URL`
-- `MODEL_NAME`
-- `HF_TOKEN` or `OPENAI_API_KEY`
-- `ENV_BASE_URL` or `LOCAL_IMAGE_NAME`
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python -m uvicorn server.app:app --host 0.0.0.0 --port 7860
+```
 
-## OpenEnv Manifest
+Open:
 
-Manifest: `openenv.yaml`
+- `http://localhost:7860/`
 
-- server entrypoint: `server.app:app`
-- client entrypoint: `client:AdversarialIntegrityEnv`
-- typed models for action/observation/reward/state
-- task graders for easy/medium/hard
+## Validate
+
+```bash
+openenv validate
+```
+
+## Deploy
+
+```bash
+openenv push --repo-id <username>/<space-name>
+```

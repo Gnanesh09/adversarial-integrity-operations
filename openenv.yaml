@@ -1,36 +1,36 @@
-name: adversarial_integrity_ops_env
-version: "2.0.0"
+name: meta_drone_rl_env
+version: "3.0.0"
 description: |
-  Production-grade integrity-operations benchmark for coordinated inauthentic behavior and scam campaign containment.
-  Agents investigate graph-linked entities, request threat signals, set cluster confidence, share intel, enforce nodes/clusters, and submit incident reports.
-  Hard mode includes adaptive second-wave adversary re-entry requiring multi-wave containment.
+  Production-grade drone-control OpenEnv benchmark with 3D flight dynamics, battery constraints,
+  no-fly zones, obstacle avoidance, adaptive mission waves, and GPS spoofing disturbances.
+  Agents must control flight actions, manage sensor modes, complete waypoint missions, and submit reports.
 license: MIT
 author: gg009
 entrypoint:
   server: server.app:app
-  client: client:AdversarialIntegrityEnv
+  client: client:DroneRLEnv
 models:
-  action: models:IntegrityAction
-  observation: models:IntegrityObservation
-  reward: models:IntegrityReward
-  state: models:IntegrityState
+  action: models:DroneAction
+  observation: models:DroneObservation
+  reward: models:DroneReward
+  state: models:DroneState
 runtime:
   framework: fastapi
   host: 0.0.0.0
   port: 7860
 tags:
   - openenv
-  - integrity-ops
-  - cybersec
-  - graph-rl
+  - drone-rl
+  - flight-control
+  - safety-critical
   - adversarial-simulation
 tasks:
-  - id: easy_single_cluster
+  - id: easy_corridor_flight
     difficulty: easy
-    grader: task_graders:grade_easy_single_cluster
-  - id: medium_scam_funnel
+    grader: task_graders:grade_easy_corridor_flight
+  - id: medium_urban_delivery
     difficulty: medium
-    grader: task_graders:grade_medium_scam_funnel
-  - id: hard_adaptive_campaign
+    grader: task_graders:grade_medium_urban_delivery
+  - id: hard_adversarial_rescue
     difficulty: hard
-    grader: task_graders:grade_hard_adaptive_campaign
+    grader: task_graders:grade_hard_adversarial_rescue

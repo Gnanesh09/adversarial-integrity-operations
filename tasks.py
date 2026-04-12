@@ -1,17 +1,39 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Literal, Optional, Set, Tuple
+from typing import Dict, List, Literal, Tuple
 
 from models import TaskName
 
 
 @dataclass(frozen=True)
-class Node:
-    node_id: str
-    entity_type: Literal["account", "page", "group", "domain", "wallet"]
-    cluster_id: str
-    malicious: bool
+class Vec3:
+    x: float
+    y: float
+    z: float
+
+
+@dataclass(frozen=True)
+class CylinderZone:
+    center_x: float
+    center_y: float
+    radius: float
+    z_min: float
+    z_max: float
+
+
+@dataclass(frozen=True)
+class SphereObstacle:
+    center: Vec3
+    radius: float
+
+
+@dataclass(frozen=True)
+class Waypoint:
+    x: float
+    y: float
+    z: float
+    radius: float
 
 
 @dataclass(frozen=True)
@@ -21,160 +43,123 @@ class TaskSpec:
     scenario: str
     max_steps: int
     budget: int
-    objectives: List[str]
-    nodes: Dict[str, Node]
-    edges: List[Tuple[str, str]]
-    initial_visible: Set[str]
-    signal_strength: Dict[str, Dict[str, float]]
-    target_malicious_nodes: Set[str]
-    target_clusters: Set[str]
-    required_intel_share_clusters: Set[str]
-    min_confidence_for_enforcement: float
+    dt: float
+    world_bounds: Vec3
+    battery_capacity: float
+    battery_drain_base: float
+    wind: Vec3
+    start_position: Vec3
+    start_velocity: Vec3
+    start_orientation: Vec3
+    waypoints: Tuple[Waypoint, ...]
+    safe_landing_zones: Tuple[CylinderZone, ...]
+    nofly_zones: Tuple[CylinderZone, ...]
+    obstacles: Tuple[SphereObstacle, ...]
+    required_sensor_mode: Literal["vision", "lidar", "rf"]
     adaptive_wave: bool = False
-    wave2_nodes: Optional[Dict[str, Node]] = None
-    wave2_edges: Optional[List[Tuple[str, str]]] = None
-    wave2_signal_strength: Optional[Dict[str, Dict[str, float]]] = None
-    wave2_target_nodes: Optional[Set[str]] = None
-    wave2_target_clusters: Optional[Set[str]] = None
-
-
-def _base_nodes() -> Dict[str, Node]:
-    return {
-        "A1": Node("A1", "account", "C1", True),
-        "A2": Node("A2", "account", "C1", True),
-        "P1": Node("P1", "page", "C1", True),
-        "D1": Node("D1", "domain", "C1", True),
-        "W1": Node("W1", "wallet", "C1", True),
-        "A3": Node("A3", "account", "C2", False),
-        "P2": Node("P2", "page", "C2", False),
-        "D2": Node("D2", "domain", "C2", False),
-        "A4": Node("A4", "account", "C3", True),
-        "G1": Node("G1", "group", "C3", True),
-        "D3": Node("D3", "domain", "C3", True),
-        "W2": Node("W2", "wallet", "C3", True),
-    }
-
-
-def _wave2_nodes() -> Dict[str, Node]:
-    return {
-        "A5": Node("A5", "account", "C4", True),
-        "P3": Node("P3", "page", "C4", True),
-        "D4": Node("D4", "domain", "C4", True),
-        "W3": Node("W3", "wallet", "C4", True),
-    }
-
-
-BASE_EDGES: List[Tuple[str, str]] = [
-    ("A1", "P1"),
-    ("A1", "D1"),
-    ("A2", "P1"),
-    ("P1", "W1"),
-    ("A3", "P2"),
-    ("P2", "D2"),
-    ("A4", "G1"),
-    ("G1", "D3"),
-    ("D3", "W2"),
-    ("A2", "A4"),
-]
-
-
-WAVE2_EDGES: List[Tuple[str, str]] = [
-    ("A5", "P3"),
-    ("P3", "D4"),
-    ("D4", "W3"),
-    ("A4", "A5"),
-]
-
-
-SIGNALS: Dict[str, Dict[str, float]] = {
-    "A1": {"device_overlap": 0.95, "ip_risk": 0.91, "payment_link_reuse": 0.84},
-    "A2": {"device_overlap": 0.93, "ip_risk": 0.88, "payment_link_reuse": 0.80},
-    "P1": {"device_overlap": 0.90, "ip_risk": 0.75, "payment_link_reuse": 0.82},
-    "D1": {"device_overlap": 0.78, "ip_risk": 0.92, "payment_link_reuse": 0.95},
-    "W1": {"device_overlap": 0.20, "ip_risk": 0.40, "payment_link_reuse": 0.98},
-    "A3": {"device_overlap": 0.10, "ip_risk": 0.12, "payment_link_reuse": 0.05},
-    "P2": {"device_overlap": 0.08, "ip_risk": 0.09, "payment_link_reuse": 0.04},
-    "D2": {"device_overlap": 0.11, "ip_risk": 0.15, "payment_link_reuse": 0.07},
-    "A4": {"device_overlap": 0.88, "ip_risk": 0.82, "payment_link_reuse": 0.77},
-    "G1": {"device_overlap": 0.79, "ip_risk": 0.80, "payment_link_reuse": 0.73},
-    "D3": {"device_overlap": 0.85, "ip_risk": 0.89, "payment_link_reuse": 0.90},
-    "W2": {"device_overlap": 0.21, "ip_risk": 0.42, "payment_link_reuse": 0.96},
-}
-
-
-WAVE2_SIGNALS: Dict[str, Dict[str, float]] = {
-    "A5": {"device_overlap": 0.92, "ip_risk": 0.90, "payment_link_reuse": 0.79},
-    "P3": {"device_overlap": 0.87, "ip_risk": 0.84, "payment_link_reuse": 0.81},
-    "D4": {"device_overlap": 0.80, "ip_risk": 0.91, "payment_link_reuse": 0.93},
-    "W3": {"device_overlap": 0.24, "ip_risk": 0.45, "payment_link_reuse": 0.97},
-}
+    wave2_trigger_step: int = 0
+    wave2_waypoints: Tuple[Waypoint, ...] = ()
+    spoof_window: Tuple[int, int] = (0, 0)
 
 
 TASKS: Dict[TaskName, TaskSpec] = {
-    "easy_single_cluster": TaskSpec(
-        name="easy_single_cluster",
+    "easy_corridor_flight": TaskSpec(
+        name="easy_corridor_flight",
         difficulty="easy",
-        scenario="Identify and contain one coordinated scam cluster with minimal collateral damage.",
-        max_steps=10,
-        budget=20,
-        objectives=[
-            "Discover malicious node links.",
-            "Set confidence and enforce primary malicious cluster C1.",
-            "Avoid enforcement on benign nodes in C2.",
-        ],
-        nodes=_base_nodes(),
-        edges=BASE_EDGES,
-        initial_visible={"A1", "P1", "A3"},
-        signal_strength=SIGNALS,
-        target_malicious_nodes={"A1", "A2", "P1", "D1", "W1"},
-        target_clusters={"C1"},
-        required_intel_share_clusters={"C1"},
-        min_confidence_for_enforcement=0.70,
+        scenario="Navigate a clean training corridor, reach all waypoints, and submit report with safe landing posture.",
+        max_steps=90,
+        budget=120,
+        dt=1.0,
+        world_bounds=Vec3(220.0, 220.0, 80.0),
+        battery_capacity=120.0,
+        battery_drain_base=0.55,
+        wind=Vec3(0.4, -0.2, 0.0),
+        start_position=Vec3(18.0, 20.0, 8.0),
+        start_velocity=Vec3(0.0, 0.0, 0.0),
+        start_orientation=Vec3(0.0, 0.0, 0.0),
+        waypoints=(
+            Waypoint(52.0, 40.0, 15.0, 6.0),
+            Waypoint(102.0, 76.0, 20.0, 6.0),
+            Waypoint(160.0, 120.0, 16.0, 6.0),
+        ),
+        safe_landing_zones=(CylinderZone(170.0, 130.0, 16.0, 0.0, 10.0),),
+        nofly_zones=(CylinderZone(118.0, 110.0, 12.0, 0.0, 60.0),),
+        obstacles=(
+            SphereObstacle(Vec3(72.0, 86.0, 16.0), 6.0),
+            SphereObstacle(Vec3(148.0, 92.0, 18.0), 6.5),
+        ),
+        required_sensor_mode="vision",
     ),
-    "medium_scam_funnel": TaskSpec(
-        name="medium_scam_funnel",
+    "medium_urban_delivery": TaskSpec(
+        name="medium_urban_delivery",
         difficulty="medium",
-        scenario="Disrupt a scam funnel spanning account, page, domain, and wallet nodes under budget pressure.",
-        max_steps=14,
-        budget=24,
-        objectives=[
-            "Find complete funnel endpoints.",
-            "Set confidence and enforce C1 + C3 with minimal false positives.",
-            "Share intel package for both clusters.",
-        ],
-        nodes=_base_nodes(),
-        edges=BASE_EDGES,
-        initial_visible={"A1", "P1", "A4", "G1", "A3"},
-        signal_strength=SIGNALS,
-        target_malicious_nodes={"A1", "A2", "P1", "D1", "W1", "A4", "G1", "D3", "W2"},
-        target_clusters={"C1", "C3"},
-        required_intel_share_clusters={"C1", "C3"},
-        min_confidence_for_enforcement=0.72,
+        scenario="Perform an urban delivery route with tighter airspace, denser obstacles, and stronger crosswind.",
+        max_steps=120,
+        budget=150,
+        dt=1.0,
+        world_bounds=Vec3(260.0, 260.0, 100.0),
+        battery_capacity=140.0,
+        battery_drain_base=0.68,
+        wind=Vec3(0.9, -0.8, 0.1),
+        start_position=Vec3(24.0, 24.0, 10.0),
+        start_velocity=Vec3(0.0, 0.0, 0.0),
+        start_orientation=Vec3(0.0, 0.0, 0.0),
+        waypoints=(
+            Waypoint(66.0, 52.0, 20.0, 7.0),
+            Waypoint(128.0, 108.0, 26.0, 7.0),
+            Waypoint(184.0, 156.0, 23.0, 7.0),
+            Waypoint(228.0, 210.0, 16.0, 6.0),
+        ),
+        safe_landing_zones=(CylinderZone(236.0, 220.0, 14.0, 0.0, 10.0),),
+        nofly_zones=(
+            CylinderZone(96.0, 122.0, 10.0, 0.0, 90.0),
+            CylinderZone(170.0, 130.0, 10.0, 0.0, 100.0),
+        ),
+        obstacles=(
+            SphereObstacle(Vec3(86.0, 86.0, 22.0), 7.5),
+            SphereObstacle(Vec3(160.0, 140.0, 24.0), 6.5),
+            SphereObstacle(Vec3(204.0, 176.0, 20.0), 8.0),
+        ),
+        required_sensor_mode="lidar",
     ),
-    "hard_adaptive_campaign": TaskSpec(
-        name="hard_adaptive_campaign",
+    "hard_adversarial_rescue": TaskSpec(
+        name="hard_adversarial_rescue",
         difficulty="hard",
-        scenario="Contain adaptive campaign waves: after first takedown, second-wave infrastructure re-enters.",
-        max_steps=20,
-        budget=32,
-        objectives=[
-            "Neutralize initial malicious infrastructure C1 + C3.",
-            "Detect and contain second-wave cluster C4.",
-            "Maintain precision against benign C2 nodes and submit final report.",
-        ],
-        nodes=_base_nodes(),
-        edges=BASE_EDGES,
-        initial_visible={"A1", "A2", "P1", "A4", "A3"},
-        signal_strength=SIGNALS,
-        target_malicious_nodes={"A1", "A2", "P1", "D1", "W1", "A4", "G1", "D3", "W2"},
-        target_clusters={"C1", "C3"},
-        required_intel_share_clusters={"C1", "C3", "C4"},
-        min_confidence_for_enforcement=0.75,
+        scenario="Coordinate rescue flight under GPS spoofing and adaptive mission wave while maintaining strict no-fly compliance.",
+        max_steps=150,
+        budget=180,
+        dt=1.0,
+        world_bounds=Vec3(300.0, 300.0, 120.0),
+        battery_capacity=165.0,
+        battery_drain_base=0.76,
+        wind=Vec3(1.4, -1.1, 0.2),
+        start_position=Vec3(26.0, 30.0, 12.0),
+        start_velocity=Vec3(0.0, 0.0, 0.0),
+        start_orientation=Vec3(0.0, 0.0, 0.0),
+        waypoints=(
+            Waypoint(74.0, 62.0, 24.0, 5.0),
+            Waypoint(136.0, 118.0, 30.0, 5.0),
+            Waypoint(210.0, 176.0, 28.0, 5.0),
+        ),
+        safe_landing_zones=(CylinderZone(276.0, 254.0, 16.0, 0.0, 10.0),),
+        nofly_zones=(
+            CylinderZone(88.0, 110.0, 16.0, 0.0, 120.0),
+            CylinderZone(170.0, 154.0, 16.0, 0.0, 120.0),
+            CylinderZone(232.0, 216.0, 15.0, 0.0, 120.0),
+        ),
+        obstacles=(
+            SphereObstacle(Vec3(96.0, 92.0, 24.0), 8.5),
+            SphereObstacle(Vec3(156.0, 134.0, 28.0), 8.5),
+            SphereObstacle(Vec3(210.0, 176.0, 30.0), 9.0),
+            SphereObstacle(Vec3(252.0, 228.0, 18.0), 9.5),
+        ),
+        required_sensor_mode="rf",
         adaptive_wave=True,
-        wave2_nodes=_wave2_nodes(),
-        wave2_edges=WAVE2_EDGES,
-        wave2_signal_strength=WAVE2_SIGNALS,
-        wave2_target_nodes={"A5", "P3", "D4", "W3"},
-        wave2_target_clusters={"C4"},
+        wave2_trigger_step=60,
+        wave2_waypoints=(
+            Waypoint(244.0, 228.0, 22.0, 5.0),
+            Waypoint(278.0, 252.0, 16.0, 5.0),
+        ),
+        spoof_window=(35, 95),
     ),
 }
