@@ -13,7 +13,7 @@ from models import DroneAction
 
 API_BASE_URL = os.getenv("API_BASE_URL", "")
 MODEL_NAME = os.getenv("MODEL_NAME", "")
-HF_TOKEN = os.getenv("HF_TOKEN") or os.getenv("OPENAI_API_KEY")
+API_KEY = os.getenv("API_KEY")
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
 BENCHMARK = os.getenv("BENCHMARK", "meta_drone_rl_env")
@@ -204,10 +204,10 @@ async def main() -> None:
         raise RuntimeError("Missing API_BASE_URL")
     if not MODEL_NAME:
         raise RuntimeError("Missing MODEL_NAME")
-    if not HF_TOKEN:
-        raise RuntimeError("Missing HF_TOKEN")
+    if not API_KEY:
+        raise RuntimeError("Missing API_KEY")
 
-    client = OpenAI(base_url=API_BASE_URL, api_key=HF_TOKEN)
+    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
 
     env = (
         await DroneRLEnv.from_docker_image(LOCAL_IMAGE_NAME)
