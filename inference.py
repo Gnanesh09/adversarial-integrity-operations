@@ -102,8 +102,9 @@ def get_model_action(client: OpenAI, observation: Dict[str, Any], history: List[
         )
         content = (completion.choices[0].message.content or "").strip()
         return _safe_parse_action(content)
-    except Exception:
-        return heuristic_action(observation)
+    except Exception as e:
+        # Do not silently bypass proxy usage in validator runs.
+        raise RuntimeError(f"LLM request failed: {e}") from e
 
 
 def _to_float(v: Any, default: float) -> float:
@@ -162,52 +163,50 @@ async def run_task(client: OpenAI, env: DroneRLEnv, task: str) -> float:
     success = False
 
     log_start(task=task, env=BENCHMARK, model=MODEL_NAME)
-    try:
-        result = await env.reset(task_name=task)
-        max_steps = min(MAX_STEPS_CAP, result.observation.max_steps)
+    result = await env.reset(task_name=task)
+    max_steps = min(MAX_STEPS_CAP, result.observation.max_steps)
 
-        for i in range(1, max_steps + 1):
-            if result.done:
-                break
+    for i in range(1, max_steps + 1):
+        if result.done:
+            break
 
-            obs = result.observation.model_dump()
-            action_payload = get_model_action(client, obs, history)
-            action = DroneAction(**action_payload)
+        obs = result.observation.model_dump()
+        action_payload = get_model_action(client, obs, history)
+        action = DroneAction(**action_payload)
 
-            result = await env.step(action)
-            reward = float(result.reward or 0.0)
-            done = bool(result.done)
-            error = result.info.get("last_action_error") if isinstance(result.info, dict) else None
-            action_str = json.dumps(action.model_dump(), separators=(",", ":"))
+        result = await env.step(action)
+        reward = float(result.reward or 0.0)
+        done = bool(result.done)
+        error = result.info.get("last_action_error") if isinstance(result.info, dict) else None
+        action_str = json.dumps(action.model_dump(), separators=(",", ":"))
 
-            log_step(i, action_str, reward, done, error)
-            history.append(f"s={i} a={action_str} r={reward:.2f} d={done}")
-            rewards.append(reward)
-            steps = i
+        log_step(i, action_str, reward, done, error)
+        history.append(f"s={i} a={action_str} r={reward:.2f} d={done}")
+        rewards.append(reward)
+        steps = i
 
-            if done:
-                break
+        if done:
+            break
 
-        info = result.info if isinstance(result.info, dict) else {}
-        score = float(info.get("submission_score", 0.0))
-        score = max(0.0, min(1.0, score))
-        success = score >= 0.70
-        return score
-    except Exception:
-        return 0.0
-    finally:
-        log_end(success, steps, score, rewards)
+    info = result.info if isinstance(result.info, dict) else {}
+    score = float(info.get("submission_score", 0.0))
+    score = max(0.0, min(1.0, score))
+    success = score >= 0.70
+    log_end(success, steps, score, rewards)
+    return score
 
 
 async def main() -> None:
-    if not API_BASE_URL:
-        raise RuntimeError("Missing API_BASE_URL")
-    if not MODEL_NAME:
-        raise RuntimeError("Missing MODEL_NAME")
-    if not API_KEY:
-        raise RuntimeError("Missing API_KEY")
+    api_base_url = os.environ["API_BASE_URL"]
+    model_name = os.environ["MODEL_NAME"]
+    api_key = os.environ["API_KEY"]
 
-    client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
+    # Keep globals in sync for logging/prompt call path.
+    global API_BASE_URL, MODEL_NAME
+    API_BASE_URL = api_base_url
+    MODEL_NAME = model_name
+
+    client = OpenAI(base_url=api_base_url, api_key=api_key)
 
     env = (
         await DroneRLEnv.from_docker_image(LOCAL_IMAGE_NAME)
@@ -223,9 +222,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except Exception:
-        for task in TASKS:
-            log_start(task=task, env=BENCHMARK, model=MODEL_NAME or "none")
-            log_end(False, 0, 0.0, [])
+    asyncio.run(main())
