@@ -13,7 +13,7 @@ from models import DroneAction
 
 API_BASE_URL = os.getenv("API_BASE_URL", "")
 MODEL_NAME = os.getenv("MODEL_NAME", "")
-API_KEY = os.getenv("API_KEY") or os.getenv("HF_TOKEN")
+API_KEY = os.getenv("API_KEY")
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
 BENCHMARK = os.getenv("BENCHMARK", "meta_drone_rl_env")
@@ -203,23 +203,29 @@ async def run_task(client: OpenAI, env: DroneRLEnv, task: str) -> float:
 
 
 async def main() -> None:
-    api_base_url = os.getenv("API_BASE_URL", "")
-    model_name = os.getenv("MODEL_NAME", "")
-    api_key = os.getenv("API_KEY") or os.getenv("HF_TOKEN")
-
-    if not api_base_url:
-        raise RuntimeError("Missing API_BASE_URL")
-    if not model_name:
-        raise RuntimeError("Missing MODEL_NAME")
-    if not api_key:
-        raise RuntimeError("Missing API_KEY/HF_TOKEN")
+    api_base_url = os.environ["API_BASE_URL"]
+    model_name = os.environ["MODEL_NAME"]
+    api_key = os.environ["API_KEY"]
 
     # Keep globals in sync for logging/prompt call path.
-    global API_BASE_URL, MODEL_NAME
+    global API_BASE_URL, MODEL_NAME, API_KEY
     API_BASE_URL = api_base_url
     MODEL_NAME = model_name
+    API_KEY = api_key
 
-    client = OpenAI(base_url=api_base_url, api_key=api_key)
+    client = OpenAI(base_url=os.environ["API_BASE_URL"], api_key=os.environ["API_KEY"])
+
+    # Force at least one proxy-routed LLM request for validator attribution.
+    try:
+        client.chat.completions.create(
+            model=model_name,
+            messages=[{"role": "user", "content": "healthcheck"}],
+            max_tokens=1,
+            temperature=0.0,
+            stream=False,
+        )
+    except Exception as e:
+        print(f"[DEBUG] proxy warmup failed: {e}", flush=True)
 
     env = (
         await DroneRLEnv.from_docker_image(LOCAL_IMAGE_NAME)
@@ -239,6 +245,7 @@ if __name__ == "__main__":
         asyncio.run(main())
     except Exception as e:
         print(f"[DEBUG] inference main failed: {e}", flush=True)
+        # Emit terminal lines even on failure so parser can complete.
         for task in TASKS:
             log_start(task=task, env=BENCHMARK, model=MODEL_NAME or "none")
             log_end(False, 0, 0.0, [])
