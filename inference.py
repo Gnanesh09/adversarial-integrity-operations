@@ -13,7 +13,9 @@ from models import DroneAction
 
 API_BASE_URL = os.getenv("API_BASE_URL", "")
 MODEL_NAME = os.getenv("MODEL_NAME", "")
-API_KEY = os.getenv("API_KEY")
+API_KEY = os.getenv("API_KEY", "")
+HF_TOKEN = os.getenv("HF_TOKEN", "")
+AUTH_TOKEN = API_KEY if API_KEY else HF_TOKEN
 LOCAL_IMAGE_NAME = os.getenv("LOCAL_IMAGE_NAME")
 ENV_BASE_URL = os.getenv("ENV_BASE_URL", "http://127.0.0.1:7860")
 BENCHMARK = os.getenv("BENCHMARK", "meta_drone_rl_env")
@@ -203,30 +205,38 @@ async def run_task(client: OpenAI, env: DroneRLEnv, task: str) -> float:
 
 
 async def main() -> None:
-    # Validator-required env variables.
-    api_base_url = os.environ["API_BASE_URL"]
-    model_name = os.environ["MODEL_NAME"]
-    api_key = os.environ["API_KEY"]
+    api_base_url = os.environ.get("API_BASE_URL", "").strip()
+    model_name = os.environ.get("MODEL_NAME", "").strip()
+    injected_api_key = os.environ.get("API_KEY", "")
+    hf_token = os.environ.get("HF_TOKEN", "")
+    api_key = injected_api_key if injected_api_key else hf_token
+
+    if not api_base_url:
+        raise RuntimeError("Missing API_BASE_URL")
+    if not model_name:
+        raise RuntimeError("Missing MODEL_NAME")
+    if not api_key:
+        raise RuntimeError("Missing API_KEY/HF_TOKEN")
 
     # Keep globals in sync for logging/prompt call path.
-    global API_BASE_URL, MODEL_NAME, API_KEY
+    global API_BASE_URL, MODEL_NAME, API_KEY, HF_TOKEN, AUTH_TOKEN
     API_BASE_URL = api_base_url
     MODEL_NAME = model_name
-    API_KEY = api_key
+    API_KEY = injected_api_key
+    HF_TOKEN = hf_token
+    AUTH_TOKEN = api_key
 
-    client = OpenAI(base_url=os.environ["API_BASE_URL"], api_key=os.environ["API_KEY"])
+    client = OpenAI(base_url=api_base_url, api_key=api_key)
 
-    # Force at least one proxy-routed LLM request for validator attribution.
-    try:
-        client.chat.completions.create(
-            model=model_name,
-            messages=[{"role": "user", "content": "healthcheck"}],
-            max_tokens=1,
-            temperature=0.0,
-            stream=False,
-        )
-    except Exception as e:
-        print(f"[DEBUG] proxy warmup failed: {e}", flush=True)
+    # Mandatory proxy warmup: if this fails, abort loudly instead of silent pass.
+    probe = client.chat.completions.create(
+        model=model_name,
+        messages=[{"role": "user", "content": "proxy healthcheck"}],
+        max_tokens=1,
+        temperature=0.0,
+        stream=False,
+    )
+    _ = probe.choices[0].message.content
 
     env = (
         await DroneRLEnv.from_docker_image(LOCAL_IMAGE_NAME)
